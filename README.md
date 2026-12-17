@@ -1,6 +1,6 @@
 # RatLab Editor
 
-[Open RatLab Editor](https://hulibarri.github.io/RatLab-Editor/?v=1.6.3)
+[Open RatLab Editor](https://hulibarri.github.io/RatLab-Editor/?v=1.6.4)
 
 Add one or more original videos. Check names and numbers with **Edit words**, then tap **Edit video**. Tap **Done** to return to the clips and **Make clip** to export. Clips, edit history and video previews live in the current tab. Save your MP4 before closing or reloading.
 
@@ -27,7 +27,9 @@ If your timeline is missing the zoom controls, save the current MP4 before closi
 
 ## Playback and undo
 
-When more than one piece of video is kept, the editor prepares a continuous, smaller playback copy on this device. You can scrub and edit while it is being made. Look for **Joined preview** above the waveform. This means playback will cross the white lines without loading another file. If the first attempt fails, the editor tries a smaller copy with lighter audio processing. The Play button becomes available when it finishes. Titles, captions and video zooms stay editable. Changing the actual cuts or clip order can require another preview. If the device cannot create or play the copy, a message tells you that playback uses the originals and may pause at cuts. Export always uses the original files.
+Play, scrub or keep editing immediately after a delete. When a preview is already available the editor uses it straight away, skipping the part you removed. It assembles a new, continuous copy from the existing frames in the background. Repeated deletes use the same starting copy to avoid accumulating timing errors.
+
+**Joined preview** means the continuous copy is ready. **Quick preview** uses the previous copy with the new cuts applied. If this is the first cut in a single recording, or the new timeline needs footage outside the previous preview, the editor plays the originals while it joins the clips. You may notice a short pause at a new cut during this time. If a phone cannot create a continuous copy it can still play the surviving ranges. The final MP4 always uses the original videos.
 
 Undo and Redo cover the current session, including adding, removing or reordering clips, cut settings, caption text and timing, the opening title, output settings and timeline edits. An open tool has its own history. **Apply** saves its changes as one project step. A drag or a burst of typing is one step. You can also use Ctrl or Command with Z, and Shift with that shortcut for Redo. Project history keeps the last 100 steps in the current tab. Moving the playhead, changing the waveform view and playing the video do not change the edit history.
 

@@ -1,7 +1,8 @@
 import {project,addRange,removeItem,split,zoomAt} from './manual.mjs?v=1.5'
 import {styles,fonts,loadTitleFonts,drawTitle} from './titles.mjs?v=1.5'
 import {waveform} from './wave.mjs?v=1.6.2'
-import {playbackCache} from './playback.mjs?v=1.6.1'
+import {playbackCache} from './playback.mjs?v=1.6.4'
+import {runAt} from './projection.mjs?v=1.6.4'
 
 const $=id=>document.getElementById(id)
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
@@ -82,28 +83,30 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
       return visible
     }
   }
-  let sourceUrl=null,joined=false,magnification=1,preparing=false
+  let sourceUrl=null,joined=false,mapped=null,magnification=1,preparing=false
   const cache=playbackCache({encode,changed(job){
     status(job)
-    if(!preparing&&!job.busy&&openNow&&model){
+    // Do not interrupt native playback when a background copy finishes.
+    // The next seek, gap or press of Play adopts the new file.
+    if(!preparing&&!job.busy&&openNow&&model&&!playing){
       if(job.error)console.warn('Continuous preview unavailable',job.error)
-      pause()
-      position(time,true)
+      if((job.url||part?.clip.url)!==sourceUrl)position(time,true)
     }
   }})
   function status(job=cache.job){
     const hint=$('waveHint')
-    $('run').disabled=!!job?.busy
-    const preparingText=job?.compact?'Trying smaller preview':'Preparing preview'
+    const joining=job?.busy&&!job.url
+    const mappedCuts=job?.runs?.length>1
+    const preparingText=job?.compact?'Smaller preview':'Joining clips'
     const tip=job?.url?'Hold to scrub':magnification>1?'Hold to scrub · Swipe to pan':'Hold to scrub · Pinch to zoom'
-    hint.dataset.state=job?.busy?'busy':job?.error?'error':job?.url?'joined':''
-    hint.textContent=job?.busy?preparingText+' '+job.progress+'%':job?.error?'Original playback · cuts may pause':tip
+    hint.dataset.state=joining?'busy':job?.error?'error':job?.url?'joined':''
+    hint.textContent=joining?'Play now · '+preparingText+' '+job.progress+'%':job?.error?'Original playback · cuts may pause':tip
     if(job?.url){
       const label=document.createElement('strong')
-      label.textContent='Joined preview'
+      label.textContent=mappedCuts?'Quick preview':'Joined preview'
       hint.prepend(label)
     }
-    if(job?.busy)$('editCaption').textContent=preparingText+' · '+job.progress+'%. You can edit now.'
+    if(joining)$('editCaption').textContent=preparingText+' · '+job.progress+'%. You can play and edit now.'
     else if(!$('editMovie').disabled)$('editCaption').textContent=job?.error?'Using originals. Playback may pause at cuts.':
       'Mark two points to cut, zoom or add text. Drag captions to move them.'
   }
@@ -210,8 +213,8 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     resize()
     return true
   }
-  function rebuild(t){
-    refresh()
+  function rebuild(t,refreshed=false){
+    if(!refreshed)refresh()
     if(!build()){
       close();toast('No footage left. Reset timeline edits to restore.')
       return
@@ -232,7 +235,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     seek(clip?model.toTime(clip,clip.segments[0][0])??0:time)
     controls()
     loadTitleFonts().then(()=>{gallery();draw()}).catch(e=>toast(e.message))
-    if(clip&&!cache.job?.busy)play()
+    if(clip)play()
     $('finishEdit').focus({preventScroll:true})
   }
   function close(){
@@ -240,7 +243,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     pendingScrub=null
     pause()
     endTool()
-    openNow=false;drag=null;activeClip=null;part=null;sourceUrl=null;joined=false
+    openNow=false;drag=null;activeClip=null;part=null;sourceUrl=null;joined=false;mapped=null
     cancelAnimationFrame(raf)
     releaseFrame()
     v.removeAttribute('src');v.load()
@@ -285,7 +288,10 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
   function position(t,force,scrubbing=false){
     const target=clamp(t,0,model.duration)
     const next=model.at(frameTime(target))
-    const preview=cache.job?.url
+    // Pin the native clock for the duration of a continuous run, including
+    // all the automatic cuts that have already been joined.
+    const preview=force?cache.job?.url:joined?sourceUrl:null
+    if(force)mapped=preview?runAt(cache.job.runs,frameTime(target)):null
     const url=preview||next.clip.url
     if(url!==sourceUrl)holdFrame()
     const switched=activeClip!==next.clip
@@ -315,6 +321,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     wave.update(model,time,a,b,playing);draw()
   }
   function videoTime(){
+    if(mapped)return clamp(mapped.from+frameTime(time)-mapped.start,mapped.from,mapped.to-.0002)
     return joined?Math.max(0,Math.min(frameTime(time),model.duration-.001)):
       Math.max(part.from,Math.min(part.source,part.to-.001))
   }
@@ -345,44 +352,41 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
   // Throttled tabs sometimes deliver fewer animation frames than media
   // events. Keep the live words, playhead and selection end on video time.
   let lastTick=0
-  v.ontimeupdate=()=>{
-    if(!joined||!openNow||!playing||v.seeking||v.readyState<2)return
-    if(v.currentTime>=stopAt-.003||v.ended)seek(stopAt)
-    else if(performance.now()-lastTick>70)position(v.currentTime,false)
+  function advance(){
+    if(!openNow||!playing||v.seeking||v.readyState<2)return
+    lastTick=performance.now()
+    const raw=v.currentTime
+    // A remuxed file already has the edited timeline's timestamps.
+    if(joined&&!mapped){
+      if(raw>=stopAt-.003||v.ended)seek(stopAt)
+      else position(raw,false)
+      return
+    }
+    // Until the new file is ready, use only the surviving parts of the old
+    // one. Crossing an existing joined cut requires no seek or source swap.
+    const run=mapped||part
+    const next=run.start+Math.max(0,raw-run.from)
+    if(stopAt<=run.end+.00001&&(next>=stopAt-.003||v.ended)){
+      seek(stopAt);return
+    }
+    if(raw>=run.to-1e-6||v.ended){
+      const old=sourceUrl
+      position(run.end,true)
+      if(old!==sourceUrl||v.paused)resume()
+    }else position(Math.min(next,run.end-.00001),false)
   }
+  v.ontimeupdate=()=>{if(performance.now()-lastTick>70)advance()}
   function tick(){
     if(!openNow||!playing)return
-    lastTick=performance.now()
-    if(v.readyState>=2&&!v.seeking){
-      const raw=v.currentTime
-      if(joined){
-        // One native media clock for the entire timeline. Only a user seek
-        // or the end of a selected range may change the decoder position.
-        if(raw>=stopAt-.003||v.ended){seek(stopAt);return}
-        position(raw,false)
-        raf=requestAnimationFrame(tick)
-        return
-      }
-      const next=part.start+Math.max(0,raw-part.from)
-      if(next>=stopAt-.003||(v.ended&&part.end>=stopAt-.001)){
-        seek(stopAt);return
-      }
-      if(raw>=part.to-1e-6||v.ended){
-        const old=part
-        position(part.end,true)
-        if(old.clip!==part.clip||v.paused)resume()
-      }else{
-        position(Math.min(next,part.end-.00001),false)
-      }
-    }
-    raf=requestAnimationFrame(tick)
+    advance()
+    if(playing)raf=requestAnimationFrame(tick)
   }
   function play(){
-    if(cache.job?.busy){toast('Preparing smooth playback. You can still scrub and edit.');return}
     if(playing){pause();draw();return}
     stopAt=draft?endTime():model.duration
     if(draft&&(time<startTime()||time>=stopAt-.04))seek(startTime())
     if(time>=stopAt-.01)seek(draft?startTime():0)
+    if(cache.job?.url&&sourceUrl!==cache.job.url)position(time,true)
     finishScrub()
     playing=true;playerIcon();resume()
     raf=requestAnimationFrame(tick)
@@ -511,7 +515,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
       refresh()
       return toast('Keep at least one part of the video.')
     }
-    endTool();history.record(prev);a=b=null;rebuild(target)
+    endTool();history.record(prev);a=b=null;rebuild(target,true)
     toast('Section deleted. Tap Undo to restore.')
   }
   function panel(name){

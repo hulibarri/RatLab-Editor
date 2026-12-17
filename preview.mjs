@@ -1,3 +1,4 @@
+import {previewOutput} from './splice.mjs?v=1.6.4'
 import * as MB from './lib/mediabunny.min.mjs?v=1.66.5'
 
 const RATE=48000
@@ -156,9 +157,11 @@ export async function renderPreview(list,options){
   canvas.width=width;canvas.height=height
   const ctx=canvas.getContext('2d',{alpha:false})
   if(!ctx){canvas.width=canvas.height=0;throw Error('Preview canvas unavailable.')}
-  const video=new MB.CanvasSource(canvas,{codec,bitrate:compact?900000:1800000,keyFrameInterval:compact?1/3:.5})
+  // Every preview frame can start a cut. This affects only the small local
+  // proxy, never the camera source or the full resolution export.
+  const video=new MB.CanvasSource(canvas,{codec,bitrate:compact?900000:1250000,keyFrameInterval:0})
   const audio=sound?new MB.AudioSampleSource({codec:sound,bitrate:128000}):null
-  const output=new MB.Output({format:new MB.Mp4OutputFormat({fastStart:'in-memory'}),target:new MB.BufferTarget()})
+  const {output,blob:finishBlob}=previewOutput()
   let pct=-1
   const report=t=>{
     const p=Math.min(99,Math.floor(t/duration*100))
@@ -190,7 +193,7 @@ export async function renderPreview(list,options){
     check()
     await output.finalize()
     check()
-    const blob=new Blob([output.target.buffer],{type:'video/mp4'})
+    const blob=finishBlob()
     await validate(blob,duration,!!audio,width,height)
     check()
     progress?.(1)
