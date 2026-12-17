@@ -112,7 +112,8 @@ function letter(c,text,width,height,y,scale,hook=false,x=.5){
   const measure=c.measureText(text)
   const s=Math.min(size/100,width*(hook?.685:.86)/Math.max(1,measure.width))*scale
   const edge=Math.min(width*.5,measure.width*s*.5+size*.47)
-  c.translate(Math.max(edge,Math.min(width-edge,width*x)),height*y)
+  const center=Math.max(edge,Math.min(width-edge,width*x))
+  c.translate(center,height*y)
   c.scale(hook?s*1.15:s,s)
   if(hook)c.transform(1,0,-.19,1,0,0)
   const mid=(c.measureText('H').actualBoundingBoxAscent||72)*.5
@@ -133,6 +134,7 @@ function letter(c,text,width,height,y,scale,hook=false,x=.5){
   if(hook){c.strokeStyle='#fff';c.lineWidth=3;c.strokeText(text,0,mid)}
   c.fillText(text,0,mid)
   c.restore()
+  return {x:center/width,y,width:2*edge/width,height:size*1.4/height}
 }
 export function painter(words,options,cuts,duration){
   const track=timeline(words,cuts,duration,options.delay)
@@ -147,6 +149,6 @@ export function painter(words,options,cuts,duration){
     const p=Math.min(1,(time-item.start)/Math.min(.095,(item.end-item.start)*.6))
     const pop=1-.15*(1-p)**3+.06*Math.sin(Math.PI*p)
     const pos=typeof options.position==='function'?options.position(time):{x:.5,y:options.position??.43}
-    letter(ctx,item.text,w,h,pos.y,pop,false,pos.x)
+    return letter(ctx,item.text,w,h,pos.y,pop,false,pos.x)
   }
 }

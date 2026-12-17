@@ -54,17 +54,9 @@ input[role=switch]:checked{background:var(--accent)}input[role=switch]:checked:b
 #captionNote{font-size:12px;max-width:42em;margin-top:15px}
 .cc{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--muted);font-size:13px;margin:0 0 12px;min-height:24px}
 .cc button{flex:none;color:var(--text);font-weight:660}
-.motionRow{border-top:1px solid var(--line)}
-.motionRow .wordSample{color:var(--text)}
-.previewFrame{position:relative;overflow:hidden;border-radius:12px;width:min(100%,calc(57dvh * var(--ar)));aspect-ratio:var(--ar);margin:auto;background:#000;isolation:isolate;cursor:pointer}
-#previewVideo{transform-origin:0 0;width:100%;height:100%;border-radius:0;object-fit:contain}
-.scrub{display:flex;align-items:center;gap:12px;margin-top:12px;font-variant-numeric:tabular-nums;font-size:13px}
-.scrub button{min-width:74px}
-.scrub input{min-width:0;flex:1;margin:0;height:40px}
 .outputInfo{background:none;border:0;color:var(--muted);font:500 13px/1.55 Inter,sans-serif;padding:0 0 13px;text-align:left;cursor:pointer}
-#capLayer{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
 .sheet-head{gap:10px}.sheet-head h3{font-size:17px;letter-spacing:-.03em;overflow-wrap:anywhere}
-.sheet-head .btn{flex:none}#previewTitle{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.sheet-head .btn{flex:none}
 .dock{background:var(--bg);border-top:1px solid var(--line);padding-top:14px}
 .dock .btn.primary{font-size:16px;min-width:134px;min-height:50px}
 .totals .big{font-size:21px;line-height:1.18}

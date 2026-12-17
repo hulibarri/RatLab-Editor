@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="RL Editor">
-<link rel="manifest" href="manifest.webmanifest?v=1.4">
+<link rel="manifest" href="manifest.webmanifest?v=1.5">
 <link rel="icon" href="favicon-32.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1.3">
 <style>
@@ -134,14 +134,15 @@
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
   [hidden] { display: none !important; }
 </style>
-<link rel="stylesheet" href="editor.css?v=1.4">
+<link rel="stylesheet" href="editor.css?v=1.5">
+<link rel="stylesheet" href="studio.css?v=1.5">
 </head>
 <body>
 <div class="wrap">
   <header>
     <div class="brand">
       <img src="wordmark.webp" alt="RatLab">
-      <h1>Editor</h1><span class="build">1.4</span>
+      <h1>Editor</h1><span class="build">1.5</span>
     </div>
     <button class="icon-btn" id="openSettings" aria-label="Settings">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
@@ -157,68 +158,75 @@
   <div class="drop" id="emptyState">
     <div class="hero">
       <div><div class="bigTitle">Cut the<br>dead air<span>.</span></div>
-      <p>Trim pauses and retakes. Add captions that follow you.</p></div>
+      <p>Trim pauses and retakes. Add your own cuts, zooms and text.</p></div>
       <div class="rat" aria-hidden="true"><img src="rat-cream.webp" alt=""></div>
     </div>
     <button class="btn primary" id="addFirst"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M12 8v8m-4-4h8"/></svg>Add videos</button>
     <p class="local">Your videos stay on this device.</p>
   </div>
 
+  <div id="autoCutPanel" class="card">
+    <label class="captionRow" for="autoCut">
+      <span class="ccDetail"><b>Rat Lab Auto Cut</b><span class="hint" id="autoCutHint">Trim pauses, earlier takes and time out of frame.</span></span>
+      <input id="autoCut" type="checkbox" role="switch" checked aria-controls="cutOptions">
+    </label>
+    <details id="cutOptions" class="titleOptions">
+      <summary>Cut settings <span>Optional</span></summary>
+      <label class="captionRow rule"><span class="ccDetail"><b>Keep the last take</b><span class="hint">Cut earlier attempts at the same line.</span></span>
+        <input id="last" type="checkbox" role="switch" checked></label>
+      <label class="captionRow rule"><span class="ccDetail"><b>Speech only</b><span class="hint">Remove sniffs and handling noise between lines.</span></span>
+        <input id="speech" type="checkbox" role="switch" checked></label>
+      <label class="captionRow rule"><span class="ccDetail"><b>Keep me in frame</b><span class="hint">Require a visible face. Turn off for closeups or voiceovers.</span></span>
+        <input id="faces" type="checkbox" role="switch" checked></label>
+      <div class="row" id="paceRow">
+        <div class="seg" id="modeSeg"><button data-mode="auto">Default pace</button><button data-mode="custom">Custom</button></div>
+        <div class="hint" id="paceHelp">Shorten pauses of 0.30s or more to 0.10s.</div>
+      </div>
+      <div id="manual">
+      <div class="row">
+        <div class="row-head"><label for="sens">Sensitivity</label><output id="sensOut"></output></div>
+        <input type="range" id="sens" min="0" max="100" step="1">
+        <div class="hint">Higher keeps quieter speech. Lower cuts more background noise.</div>
+      </div>
+      <div class="row">
+        <div class="row-head"><label for="pause">Cut pauses longer than</label><output id="pauseOut"></output></div>
+        <input type="range" id="pause" min="0.2" max="2" step="0.05">
+        <div class="hint">Shorter pauses stay in so sentences flow naturally.</div>
+      </div>
+      <div class="row">
+        <div class="row-head"><label for="pad">Padding</label><output id="padOut"></output></div>
+        <input type="range" id="pad" min="0" max="0.5" step="0.05">
+        <div class="hint">Extra time kept before and after each bit of talking so words aren't clipped.</div>
+      </div>
+      </div>
+    </details>
+  </div>
+
   <section id="clipsSection" hidden>
+    <div class="editLaunch">
+      <button class="btn" id="editMovie" disabled><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 5h18M3 19h18M3 12h18M8 2v6m8 1v6m-6 1v6"/></svg>Edit video</button>
+      <span id="editCaption">Split, trim, zoom and move captions or text.</span>
+    </div>
     <h2>Clips</h2>
     <div class="legend"><span><i style="background:var(--accent)"></i>Kept</span><span><i style="background:var(--cut)"></i>Cut</span></div>
     <div id="clips"></div>
+    <button class="btn small ghost" id="restoreEdits" hidden>Reset timeline edits</button>
     <button class="outputInfo" id="outputInfo" aria-label="Change export size and quality"></button>
     <button class="btn" id="addMore" style="width:100%">＋ Add more videos</button>
   </section>
 
-  <h2>Captions &amp; effects</h2>
+  <h2>Captions</h2>
   <div class="card">
     <label class="captionRow" for="captions"><span class="wordSample" aria-hidden="true">Aa</span>
       <span class="ccDetail"><b>Auto captions</b><span class="hint" id="ccHint">One word at a time, just below your chin</span></span>
       <input type="checkbox" id="captions" role="switch" checked>
-    </label>
-    <label class="captionRow motionRow" for="effects">
-      <span class="wordSample" aria-hidden="true"><svg width="29" height="26" viewBox="0 0 30 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V3h6m12 0h6v6m0 8v6h-6M9 23H3v-6"/><path d="m13 9 6 4-6 4z" fill="currentColor"/></svg></span>
-      <span class="ccDetail"><b>Auto effects</b><span class="hint" id="effectsHint">Subtle zooms and smooth transitions on selected cuts</span></span>
-      <input type="checkbox" id="effects" role="switch" checked>
     </label>
     <details class="titleOptions"><summary>Opening title <span>Optional</span></summary>
       <input type="text" id="headline" placeholder="INSANE INITIATION!" aria-label="Opening title" maxlength="38" autocomplete="off">
       <p class="hint">White lettering at the top of the first clip. Leave blank to skip.</p>
     </details>
   </div>
-  <h2>Cut settings</h2>
-  <div class="card">
-    <label class="captionRow rule"><span class="ccDetail"><b>Keep the last take</b><span class="hint">Cut earlier attempts at the same line.</span></span>
-      <input id="last" type="checkbox" role="switch" checked></label>
-    <label class="captionRow rule"><span class="ccDetail"><b>Speech only</b><span class="hint">Remove sniffs and handling noise between lines.</span></span>
-      <input id="speech" type="checkbox" role="switch" checked></label>
-    <label class="captionRow rule"><span class="ccDetail"><b>Keep me in frame</b><span class="hint">Require a visible face. Turn off for closeups or voiceovers.</span></span>
-      <input id="faces" type="checkbox" role="switch" checked></label>
-    <div class="row" id="paceRow">
-      <div class="seg" id="modeSeg"><button data-mode="pinehurst">Pinehurst</button><button data-mode="custom">Custom</button></div>
-      <div class="hint" id="paceHelp">Shorten pauses of 0.30s or more to 0.10s.</div>
-    </div>
-    <div id="manual">
-    <div class="row">
-      <div class="row-head"><label for="sens">Sensitivity</label><output id="sensOut"></output></div>
-      <input type="range" id="sens" min="0" max="100" step="1">
-      <div class="hint">Higher keeps quieter speech. Lower cuts more background noise.</div>
-    </div>
-    <div class="row">
-      <div class="row-head"><label for="pause">Cut pauses longer than</label><output id="pauseOut"></output></div>
-      <input type="range" id="pause" min="0.2" max="2" step="0.05">
-      <div class="hint">Shorter pauses stay in so sentences flow naturally.</div>
-    </div>
-    <div class="row">
-      <div class="row-head"><label for="pad">Padding</label><output id="padOut"></output></div>
-      <input type="range" id="pad" min="0" max="0.5" step="0.05">
-      <div class="hint">Extra time kept before and after each bit of talking so words aren't clipped.</div>
-    </div>
-    </div>
-  </div>
-  <p class="hint" id="captionNote">Use original video without captions. The first scan downloads about 57 MB. Preview cuts and check names and numbers before saving.</p>
+  <p class="hint" id="captionNote">Use original clips without captions. The first scan downloads about 57 MB. Save the MP4 before leaving this page.</p>
 </div>
 
 <div class="dock">
@@ -242,18 +250,69 @@
     <div class="actions"><button class="btn small" id="retryWords">Retry</button><button class="btn small ghost" id="skipWords">Skip this clip’s captions</button></div>
   </div>
 </div>
-<!-- Preview -->
-<div class="sheet-bg" id="previewSheet">
-  <div class="sheet">
-    <div class="sheet-head"><h3 id="previewTitle">Preview</h3><button class="btn small ghost" data-close>Done</button></div>
-    <div class="previewFrame"><video id="previewVideo" playsinline></video><canvas id="capLayer"></canvas></div>
-    <div class="scrub">
-      <button id="playPreview" class="btn small" type="button">Play</button>
-      <input type="range" id="seekPreview" min="0" max="1" step="0.01" value="0" aria-label="Preview position">
-      <span id="previewTime"></span>
-    </div>
-    <label class="toggle-line"><span>Preview cuts and effects</span><input type="checkbox" id="skipCuts" role="switch" checked></label>
+<div class="sheet-bg" id="studio" role="dialog" aria-modal="true" aria-label="Edit timeline">
+ <div class="desk">
+  <div class="deskTop">
+    <h3>Timeline</h3>
+    <button id="undo" aria-label="Undo" title="Undo"><svg viewBox="0 0 24 24"><path d="M8 4 3 9l5 5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button id="redo" aria-label="Redo" title="Redo"><svg viewBox="0 0 24 24"><path d="m16 4 5 5-5 5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+    <button id="finishEdit" class="save">Done</button>
   </div>
+  <div id="screen"><div id="picture">
+    <div id="matte"><video id="footage" playsinline preload="auto" disablepictureinpicture></video></div>
+    <canvas id="graphics" aria-label="Video preview. Drag captions and text here."></canvas>
+  </div></div>
+  <div class="transport">
+    <button id="startEdge" aria-label="Go to start"><svg viewBox="0 0 24 24"><path d="M5 5v14M19 5 9 12l10 7Z"/></svg></button>
+    <button id="earlier" aria-label="Back 0.05 seconds"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+    <button id="run" aria-label="Play"><svg viewBox="0 0 24 24"><path id="playIcon" d="m7 4 13 8-13 8Z"/></svg></button>
+    <button id="later" aria-label="Forward 0.05 seconds"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    <button id="endEdge" aria-label="Go to end"><svg viewBox="0 0 24 24"><path d="M19 5v14M5 5l10 7-10 7Z"/></svg></button>
+    <label class="timeEntry"><input id="gotoTime" type="text" inputmode="decimal" aria-label="Go to second" enterkeyhint="done" autocomplete="off"><span id="totalSec"></span></label>
+  </div>
+  <div id="wave"></div>
+  <div class="marks">
+    <button id="markA"><b>A</b><span>Start</span></button>
+    <button id="markB"><b>B</b><span>End</span></button>
+    <button id="clearMarks">Clear</button>
+    <button id="splitHere"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 12 12M8 16 20 4"/></svg>Split</button>
+  </div>
+  <div id="baseTools">
+    <div class="sections" id="sections" hidden></div>
+    <div class="tools">
+      <button id="trimOut"><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>Delete</button>
+      <button id="zoomTool"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5M7 10.5h7M10.5 7v7"/></svg>Zoom</button>
+      <button id="textTool"><svg viewBox="0 0 24 24"><path d="M4 8V4h16v4M12 4v16M8 20h8"/></svg>Text</button>
+      <button id="captionTool"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 10a2.4 2.4 0 1 0 0 4m8-4a2.4 2.4 0 1 0 0 4"/></svg>Captions</button>
+    </div>
+    <div class="helper"><span id="instructions"></span><button id="showLayers" hidden>Edits</button></div>
+  </div>
+  <div id="properties" hidden>
+    <div class="propHeader"><button id="abandon">Cancel</button><strong id="propertyName"></strong><button class="save" id="applyEdit">Apply</button></div>
+    <div class="propBody">
+      <div id="zoomFields" hidden>
+        <div class="choice"><button id="fixedZoom">Fixed zoom</button><button id="slowZoom">Slow zoom</button></div>
+        <label class="adjust">Zoom<input type="range" min="1.05" max="3" step=".05" id="amount"><output id="amountValue"></output></label>
+        <p>Drag the picture to frame your shot. Play to check the zoom from A to B.</p>
+      </div>
+      <div id="textFields" hidden>
+        <textarea id="titleWords" placeholder="Type your text" aria-label="On screen text" maxlength="96" rows="1"></textarea>
+        <div id="styleRail" aria-label="Text styles"></div>
+        <div class="textFormat"><select id="textFont" aria-label="Font"></select>
+          <label class="adjust">Size<input aria-label="Text size" type="range" id="textSize" min=".65" max="1.6" step=".05"></label>
+        </div>
+        <p>Swipe through 10 styles. Drag text on the video to move it.</p>
+      </div>
+      <div id="captionFields" hidden>
+        <div class="choice"><button id="autoPos">Follow chin</button><button id="customPos">Fixed position</button></div>
+        <p id="captionHelp">Drag the green word to place captions for this range.</p>
+        <div class="choice presets"><button data-y=".20">Top</button><button data-y=".50">Middle</button><button data-y=".77">Bottom</button></div>
+      </div>
+      <div id="layers" hidden></div>
+      <button id="removeLayer" hidden>Remove this edit</button>
+    </div>
+  </div>
+ </div>
 </div>
 
 <!-- Export -->
@@ -325,16 +384,18 @@
 <script type="module">
 import * as MB from './lib/mediabunny.min.mjs?v=1.66.5';
 
-import {pinehurst,captions} from './editor.mjs?v=1.4';
+import {autoSegments,captions} from './editor.mjs?v=1.5';
 import {detectFaces} from './face.mjs?v=1.4';
-import {applyCuts} from './cuts.mjs?v=1.3';
+import {applyCuts} from './cuts.mjs?v=1.5';
 import {verifyCaptions} from './verify.mjs?v=1.3';
-const VERSION = '1.4';
+import {studio} from './studio.mjs?v=1.5';
+const VERSION = '1.5';
 const NEWS = {
-  '1.4': [
-    'Auto effects adds subtle zooms to key words and smooths selected cuts. You can switch it off for a clean cut.',
-    'Your green captions follow the zoom and stay just below your chin.',
-    'The editor shows your export resolution. Use the original recording for the sharpest result.',
+  '1.5': [
+    'Turn off Rat Lab Auto Cut to keep the full recordings. Your manual edits and caption settings stay in place.',
+    'Tap Edit video to work on the whole cut. Choose A and B to delete a section, add text or zoom. Split creates sections you can tap.',
+    'Zooms are now manual. Choose Fixed zoom or Slow zoom and drag the picture to adjust the framing.',
+    'Drag a green word to move captions. Set A and B first to move them for just that part. Elsewhere they still follow your chin.',
   ],
   '1.3': [
     'Captions follow your chin. Start with the original recording so the words appear only once.',
@@ -342,7 +403,7 @@ const NEWS = {
     'All three cut settings start on. Turn one off to restore the parts it removed.',
   ],
   '1.2': [
-    'Pinehurst pacing keeps short beats and trims longer pauses to a tenth of a second.',
+    'Rat Lab Auto Cut keeps short beats and trims longer pauses to a tenth of a second.',
     'English captions appear one word at a time. Tap Edit words to correct any clip before you save.',
     'Add a short white opening title. Both the title and captions are part of the saved video.',
   ],
@@ -367,20 +428,23 @@ const store = {
   set(k, v) { try { localStorage.setItem('rle.' + k, JSON.stringify(v)); } catch {} },
 };
 
-const settings = Object.assign({ captions:true, mode:'pinehurst', sens: 65, pause: 0.5, pad: 0.15, res: 0, quality: 'high' }, store.get('settings', {}));
+const settings = Object.assign({ captions:true, autoCut:true, mode:'auto', sens: 65, pause: 0.5, pad: 0.15, res: 0, quality: 'high' }, store.get('settings', {}));
 const clips = [];
 let nextId = 1;
 let analyzing = false;
 // Recording defaults are intentional on each launch, even on old installs.
-Object.assign(settings,{captions:true,last:true,speech:true,faces:true,effects:true});
+Object.assign(settings,{captions:true,last:true,speech:true,faces:true});
+delete settings.effects;
 const cc=captions({clips,settings,refresh,renderTotals,openSheet,closeSheet,toast});
-for(const id of ['last','speech','faces','effects']){
+for(const id of ['last','speech','faces']){
   $(id).checked=true;
   $(id).onchange=()=>{
     settings[id]=$(id).checked;
     refresh();cc.run();
   };
 }
+const desk=studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize});
+$('editMovie').onclick=()=>desk.open();
 function setMode(mode){
   settings.mode=mode;
   $('manual').hidden=mode!=='custom';
@@ -390,7 +454,20 @@ function setMode(mode){
     b.setAttribute('aria-pressed',b.dataset.mode===mode);
   }
 }
-setMode(settings.mode);
+// Migrate older automatic presets while keeping custom timing.
+setMode(settings.mode==='custom'?'custom':'auto');
+function showCutMode(){
+  const on=settings.autoCut;
+  $('autoCut').checked=on;
+  $('cutOptions').hidden=!on;
+  $('autoCutHint').textContent=on?'Trim pauses, earlier takes and time out of frame.':'Only your manual cuts are applied.';
+}
+showCutMode();
+$('autoCut').onchange=()=>{
+  settings.autoCut=$('autoCut').checked;
+  showCutMode();store.set('settings',settings);
+  recomputeAll();cc.run();
+};
 $('modeSeg').onclick=e=>{
   const mode=e.target.closest('button')?.dataset.mode;
   if(!mode)return;
@@ -412,7 +489,7 @@ function openSheet(id) { $(id).classList.add('open'); }
 function closeSheet(id) { if(id==='exportSheet')$('resultVideo').pause(); $(id).classList.remove('open'); }
 document.querySelectorAll('.sheet-bg').forEach((bg) => {
   bg.addEventListener('click', (e) => {
-    if (e.target === bg && bg.id !== 'exportSheet') closeSheet(bg.id);
+    if (e.target === bg && bg.id !== 'exportSheet' && bg.id !== 'studio') closeSheet(bg.id);
     if (e.target.closest('[data-close]')) closeSheet(bg.id);
   });
 });
@@ -489,8 +566,8 @@ async function analyze(clip) {
 
 function computeSegments(clip) {
   const D = clip.duration;
-  if (!clip.hasAudio || !clip.db) return [[0, D]];
-  if(settings.mode==='pinehurst')return pinehurst(clip);
+  if (!settings.autoCut || !clip.hasAudio || !clip.db) return [[0, D]];
+  if(settings.mode==='auto')return autoSegments(clip);
   const db = clip.db, n = db.length;
   const f = 1 - settings.sens / 100;                     // 0 = keep everything audible, 1 = only the loudest
   const thr = clip.floor + 3 + f * 0.9 * (clip.loud - clip.floor - 3);
@@ -555,7 +632,7 @@ function clipEl(clip) {
     if (b.dataset.act === 'remove') { if (clip.status === 'analyzing') return toast('Wait for this clip to finish reading'); clips.splice(i, 1); URL.revokeObjectURL(clip.url); el.remove(); cc.run(); }
     if (b.dataset.act === 'up' && i > 0) { clips.splice(i, 1); clips.splice(i - 1, 0, clip); }
     if (b.dataset.act === 'down' && i < clips.length - 1) { clips.splice(i, 1); clips.splice(i + 1, 0, clip); }
-    if (b.dataset.act === 'preview') return preview(clip);
+    if (b.dataset.act === 'preview') return desk.open(clip);
     refresh();
   });
   $('clips').appendChild(el);
@@ -591,10 +668,11 @@ function renderClip(clip) {
   }
   body.innerHTML = ''; body.style.marginBottom = '';
   let note='';
-  if(!clip.hasAudio)note=settings.speech?'Silent clip removed. Turn off Speech only to keep it.':'This recording has no audio.';
-  else if(clip.faceError)note=settings.faces?'Face scan failed. Retry or turn off Keep me in frame.':'Face scan unavailable. Captions will stay at upper chest height.';
-  else if(settings.faces&&!clip.faces?.length)note='No face found. Turn off Keep me in frame to include this shot.';
-  else if(clip.spoken?.length===0&&settings.speech)note='Turn off Speech only to include silent footage.';
+  if(clip.userRemoved)note='Removed on the timeline. Use Undo in Edit video to restore.';
+  else if(!clip.hasAudio)note=settings.autoCut&&settings.speech?'Silent clip removed. Turn off Speech only to keep it.':'This recording has no audio.';
+  else if(clip.faceError)note=settings.autoCut&&settings.faces?'Face scan failed. Retry or turn off Keep me in frame.':'Face scan unavailable. Captions will stay at upper chest height.';
+  else if(settings.autoCut&&settings.faces&&!clip.faces?.length)note='No face found. Turn off Keep me in frame to include this shot.';
+  else if(settings.autoCut&&clip.spoken?.length===0&&settings.speech)note='Turn off Speech only to include silent footage.';
   if(note){
     const div=document.createElement('div');
     div.className='status clipNote';div.textContent=note;body.appendChild(div);
@@ -664,7 +742,7 @@ function renderTotals() {
     quality.textContent='Export · '+w+' × '+h+' · '+(settings.quality==='high'?'High':'Standard')+' ›';
     if(low)quality.textContent+='  Low resolution clip detected. Use the camera original for more detail.';
   }
-  const failed=settings.faces&&ready.some(c=>c.faceError);
+  const failed=settings.autoCut&&settings.faces&&ready.some(c=>c.faceError);
   const waiting=clips.some(cc.missing);
   const issue=clips.some(c=>cc.missing(c)&&c.issue);
   if(!busy&&ready.length){
@@ -672,9 +750,16 @@ function renderTotals() {
     $('totSmall').textContent=kept<=0?'No clips kept. Review cut settings.':
       n?n+' captions · '+fmt(orig-kept)+' cut':ready.some(c=>c.baked)?'Existing captions kept':'No new captions';
   }
-  if(waiting&&!busy)$('totSmall').textContent=issue?'Review words above':'Finding speech and retakes…';
-  $('effectsHint').textContent=!settings.effects?'No zooms or transitions':
-    !busy&&!waiting&&list.length?cc.effectsSummary(list):'Subtle zooms and smooth transitions on selected cuts';
+  if(waiting&&!busy)$('totSmall').textContent=issue?'Review words above':settings.autoCut?'Finding speech and retakes…':'Finding captions…';
+  const disabled=busy||waiting||failed||kept<=0;
+  $('editMovie').disabled=disabled;
+  $('editCaption').textContent=disabled?(busy||waiting?'Timeline opens after analysis.':'Review the cut settings to start.') :
+    'Mark two points to cut, zoom or add text. Drag captions to move them.';
+  for(const c of ready){
+    const button=document.querySelector('[data-clip="'+c.id+'"] [data-act="preview"]');
+    if(button)button.disabled=disabled||!c.segments.length;
+  }
+  $('restoreEdits').hidden=!clips.some(c=>c.edits?.length)||busy;
   if(failed)$('totSmall').textContent='Review face scan above';
   $('makeBtn').disabled = !supported || busy || waiting || failed || !ready.length || kept <= 0;
 }
@@ -744,50 +829,7 @@ function bindSeg(id, key, parse) {
 bindSeg('resSeg', 'res', Number);
 bindSeg('qualSeg', 'quality', String);
 
-/* ---------- preview ---------- */
-let previewClip = null, previewRaf = 0;
-function preview(clip) {
-  previewClip = clip;
-  const v = $('previewVideo');
-  $('previewTitle').textContent = clip.name;
-  v.style.transform='none';
-  v.parentElement.style.setProperty('--ar',clip.aspect);
-  v.src = clip.url;
-  const seek=$('seekPreview'),play=$('playPreview');
-  $('skipCuts').checked=true;
-  seek.max=clip.duration;
-  seek.oninput=()=>{v.currentTime=Number(seek.value)};
-  v.onplay=()=>play.textContent='Pause';
-  v.onpause=()=>play.textContent='Play';
-  v.parentElement.onclick=play.onclick=()=>{
-    if(!v.paused){v.pause();return;}
-    if(v.ended||($('skipCuts').checked&&v.currentTime>=clip.segments.at(-1)[1]-.01)){
-      v.currentTime=$('skipCuts').checked?clip.segments[0][0]:0;
-    }
-    v.play().catch(()=>toast('Tap Play to try again.'));
-  };
-  openSheet('previewSheet');
-  v.currentTime = clip.segments[0] ? clip.segments[0][0] : 0;
-  v.play().catch(() => {});
-  cancelAnimationFrame(previewRaf);
-  const drawPreview=cc.preview(clip);
-  const tick = () => {
-    drawPreview();
-    if(!seek.matches(':active'))seek.value=v.currentTime;
-    $('previewTime').textContent=fmt(v.currentTime);
-    if (!$('previewSheet').classList.contains('open')) { v.pause(); return; }
-    if ($('skipCuts').checked && !v.paused && previewClip) {
-      const t = v.currentTime, segs = previewClip.segments;
-      const inSeg = segs.some(([s, e]) => t >= s - 0.02 && t < e);
-      if (!inSeg) {
-        const nxt = segs.find(([s]) => s > t);
-        if (nxt) v.currentTime = nxt[0]; else v.pause();
-      }
-    }
-    previewRaf = requestAnimationFrame(tick);
-  };
-  previewRaf = requestAnimationFrame(tick);
-}
+$('restoreEdits').onclick=()=>desk.reset();
 
 /* ---------- export ---------- */
 let exportJob = null;

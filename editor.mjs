@@ -1,9 +1,10 @@
-import {normalize,revise,painter,loadFonts,timeline} from './captions.mjs?v=1.3'
+import {normalize,revise,painter,loadFonts,timeline} from './captions.mjs?v=1.5'
 import {placement} from './placement.mjs?v=1.3'
-import {planEffects} from './effects.mjs?v=1.4'
-import {plan,timeMap} from './pace.mjs'
+import {project} from './manual.mjs?v=1.5'
+import {loadTitleFonts,drawTitle} from './titles.mjs?v=1.5'
+import {plan} from './pace.mjs'
 
-export function pinehurst(clip){
+export function autoSegments(clip){
   const {cuts}=plan(clip.levels,clip.duration)
   const segments=[]
   let from=0
@@ -32,10 +33,12 @@ export function captions({clips,settings,refresh,renderTotals,openSheet,closeShe
   const toggle=$('captions'),headline=$('headline')
   toggle.checked=settings.captions
   const enabled=()=>toggle.checked
-  const ready=c=>c.status==='ready'&&c.hasAudio&&(enabled()||settings.last||settings.speech)
-  const burn=c=>enabled()&&c.hasAudio&&!c.omit&&(!c.baked||c.overprint)
-  const needsWords=c=>(settings.last||settings.speech||burn(c))&&!c.bypass
-  const missing=c=>ready(c)&&needsWords(c)&&!c.words?.length&&!(settings.speech&&c.spoken?.length===0)
+  const speechCuts=()=>settings.autoCut&&(settings.last||settings.speech)
+  const ready=c=>c.status==='ready'&&c.hasAudio&&(enabled()||speechCuts())
+  const silent=c=>c.spoken?.length===0&&!c.words?.length
+  const burn=c=>enabled()&&c.hasAudio&&!c.omit&&!silent(c)&&(!c.baked||c.overprint)
+  const needsWords=c=>(speechCuts()||burn(c))&&!c.bypass
+  const missing=c=>ready(c)&&needsWords(c)&&!c.words?.length&&!silent(c)
   const options=()=>({headline:headline.value.trim(),delay:0})
   function display(c){
     const root=document.querySelector('[data-clip="'+c.id+'"]')
@@ -52,7 +55,8 @@ export function captions({clips,settings,refresh,renderTotals,openSheet,closeShe
       else if(!burn(c))status+=' · Captions off'
       else if(!c.keptWords?.length)status='No captions in this cut. Edit the words.'
     }else if(c.bypass)status='Speech checks skipped'
-    else if(c.spoken?.length===0&&settings.speech)status='No speech detected'
+    else if(silent(c))status='No speech detected'
+    if(c.userRemoved)status='Removed on the timeline'
     panel.querySelector('span').textContent=status
     const button=panel.querySelector('button')
     button.hidden=!c.words?.length&&!c.issue&&!c.omit&&!c.spoken
@@ -152,90 +156,62 @@ export function captions({clips,settings,refresh,renderTotals,openSheet,closeShe
     $('ccHint').textContent=enabled()?'One word at a time, just below your chin':'No new captions on this export'
     refresh();run()
   }
-  const still={events:[],at:()=>({scale:1,x:0,y:0})}
-  const motion=list=>settings.effects?planEffects(list):list.map(()=>still)
-  function effectsSummary(list){
-    const events=motion(list).flatMap(t=>t.events)
-    if(!events.length)return 'Keeping the original framing for this cut'
-    return ['zoom','transition'].map(kind=>{
-      const n=new Set(events.filter(e=>e.kind===kind).map(e=>e.id)).size
-      return n?n+' '+kind+(n===1?'':'s'):''
-    }).filter(Boolean).join(' · ')
-  }
-  function makeTrack(clip,index,fx,trim=true,aspect=clip.aspect||9/16){
-    const cfg=options()
-    if(index)cfg.headline=''
-    cfg.delay=(clip.delay||0)/1000
-    const cuts=trim?gaps(clip):[]
-    const show=burn(clip)
-    const source=show?(trim?clip.finalWords:clip.words)||[]:[]
-    const position=placement(clip.chins,cuts,clip.aspect)
-    // Map to the cropped source first, then into the contained picture.
-    // Caption sizes and the opening title stay constant as the camera moves.
-    const kx=Math.min(1,clip.aspect/aspect)||1,ky=Math.min(1,aspect/clip.aspect)||1
-    cfg.position=t=>{
-      const p=position(t),m=fx.at(t)
-      return {x:.5+(p.x*m.scale+m.x-.5)*kx,y:.5+(p.y*m.scale+m.y-.5)*ky}
-    }
-    return {position:cfg.position,expected:show,words:timeline(source,cuts,clip.duration,cfg.delay),
-      kx,ky,fx,draw:painter(source,cfg,cuts,clip.duration)}
-  }
-  function preview(c){
-    const v=$('previewVideo'),canvas=$('capLayer'),ctx=canvas.getContext('2d')
-    const map=timeMap(gaps(c))
-    const list=clips.filter(x=>x.status==='ready'&&x.segments.length)
-    const index=list.indexOf(c)
-    const fx=motion(list)[index]||still
-    let last=null,skip,track,cache
-    loadFonts().then(()=>last=null).catch(()=>toast('Caption font unavailable. Try again online.'))
-    return ()=>{
-      if(!v.videoWidth||!v.clientHeight)return
-      const width=v.clientWidth,height=v.clientHeight
-      const key=[width,height,$('skipCuts').checked,c.words?.length].join(',')
-      if(cache!==key){
-        skip=$('skipCuts').checked
-        track=makeTrack(c,index,skip?fx:still,skip)
-        canvas.width=width*2;canvas.height=height*2
-        canvas.style.width=width+'px';canvas.style.height=height+'px'
-        cache=key;last=null
+  // The interactive preview and the encoder share one coordinate system.
+  // Keep the captions separate from titles for the final MP4 pixel check.
+  function compose(list,aspect,model=project(list)){
+    let offset=0
+    return list.map((clip,index)=>{
+      const start=offset
+      offset+=clip.segments.reduce((s,[a,b])=>s+b-a,0)
+      const cfg=options()
+      if(index)cfg.headline=''
+      cfg.delay=(clip.delay||0)/1000
+      const cuts=gaps(clip),show=burn(clip)
+      const source=show?clip.finalWords||[]:[]
+      const position=placement(clip.chins,cuts,clip.aspect)
+      const kx=Math.min(1,clip.aspect/aspect)||1,ky=Math.min(1,aspect/clip.aspect)||1
+      cfg.position=t=>{
+        const time=start+t,manual=model.caption(time)
+        if(manual&&!manual.auto)return {x:manual.x,y:manual.y}
+        const p=position(t),m=model.zoom(time)
+        const x=.5+(p.x*m.scale+m.x-.5)*kx,y=.5+(p.y*m.scale+m.y-.5)*ky
+        return {x:Math.max(0,Math.min(1,x)),y:Math.max(.06,Math.min(.94,y))}
       }
-      const time=v.currentTime
-      if(last===time)return
-      last=time;ctx.clearRect(0,0,canvas.width,canvas.height)
-      const t=skip?map(time):time
-      const m=track.fx.at(t)
-      v.style.transform=m.scale===1?'none':'translate('+m.x*100+'%,'+m.y*100+'%) scale('+m.scale+')'
-      track.draw(ctx,canvas.width,canvas.height,t)
-    }
+      const draw=painter(source,cfg,cuts,clip.duration)
+      function overlay(ctx,w,h,t){
+        const titles=[]
+        for(const item of model.titles(start+t)){
+          const bounds=drawTitle(ctx,w,h,item,item.progress,item.duration)
+          if(bounds)titles.push({...bounds,item})
+        }
+        return {titles,caption:draw(ctx,w,h,t)}
+      }
+      return {offset:start,position:cfg.position,expected:show&&(!clip.edits?.some(e=>e.kind==='delete')||!!clip.keptWords?.length),
+        words:timeline(source,cuts,clip.duration,cfg.delay),kx,ky,draw,overlay}
+    })
   }
   async function output(list,width,height){
     if(list.some(missing))throw Error('Review unfinished captions before exporting.')
-    const plans=motion(list)
+    const model=project(list)
     const hasText=options().headline||list.some(burn)
-    if(!hasText&&!plans.some(p=>p.events.length))return null
+    if(!hasText&&!model.items.some(item=>item.kind==='text'||item.kind==='zoom'))return null
     if(hasText){
       try{await loadFonts()}catch{throw Error('The caption font did not load. Reconnect and try again.')}
     }
+    if(model.items.some(item=>item.kind==='text'))await loadTitleFonts()
     const canvas=document.createElement('canvas')
     canvas.width=width;canvas.height=height
     const ctx=canvas.getContext('2d',{alpha:false})
     if(!ctx)throw Error('Try 720p output to reduce memory use.')
     ctx.imageSmoothingQuality='high'
-    const tracks=[]
-    let offset=0
-    for(let i=0;i<list.length;i++){
-      const clip=list[i]
-      const track=makeTrack(clip,i,plans[i],true,width/height)
-      if(track.expected&&!track.words.length)throw Error('No captions overlap this cut. Review the words and timing.')
-      tracks.push({offset,...track})
-      offset+=clip.segments.reduce((s,[a,b])=>s+b-a,0)
-    }
+    const tracks=compose(list,width/height,model)
+    if(tracks.some(t=>t.expected&&!t.words.length))throw Error('No captions overlap this cut. Review the words and timing.')
     let index=0
     const paint=sample=>{
       const t=sample.timestamp
       while(index+1<tracks.length&&t>=tracks[index+1].offset-1e-6)index++
       const track=tracks[index],time=Math.max(0,t-track.offset)
-      const {x,y,scale}=track.fx.at(time)
+      const {x,y,scale}=model.zoom(t)
       const w=track.kx*width,h=track.ky*height
       const sw=sample.displayWidth/scale,sh=sample.displayHeight/scale
       if(w<width||h<height){
@@ -245,12 +221,12 @@ export function captions({clips,settings,refresh,renderTotals,openSheet,closeShe
       // Decode at source resolution, crop and scale once. The sample handles
       // iPhone rotation. Fit into the same rectangle even for mixed aspect ratios.
       sample.draw(ctx,-x*sw,-y*sh,sw,sh,(width-w)/2,(height-h)/2,w,h)
-      track.draw(ctx,width,height,time)
+      track.overlay(ctx,width,height,time)
       return canvas
     }
     paint.tracks=tracks
     paint.release=()=>{canvas.width=canvas.height=0}
     return paint
   }
-  return {display,run,preview,output,missing,burn,effectsSummary}
+  return {display,run,compose,output,missing,burn}
 }

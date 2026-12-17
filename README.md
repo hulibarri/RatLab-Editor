@@ -1,8 +1,21 @@
 # RatLab Editor
 
-[Open RatLab Editor](https://hulibarri.github.io/RatLab-Editor/?v=1.4.0)
+[Open RatLab Editor](https://hulibarri.github.io/RatLab-Editor/?v=1.5.0)
 
-Choose one or more original recordings. The Pinehurst preset trims pauses of at least 0.30 seconds to 0.10 seconds and preserves shorter beats. Custom keeps the sensitivity, pause and padding controls. Reorder clips, check each transcript with Edit words, then choose Make clip. Play the result before saving a new MP4.
+Add one or more original videos. Check names and numbers with **Edit words**, then tap **Edit video**. Tap **Done** to return to the clips and **Make clip** to export. Clips, edit history and video previews live in the current tab. Save your MP4 before closing or reloading.
+
+**Rat Lab Auto Cut** starts on and remembers your choice in this browser. Turn it off to work from the full recordings with your manual edits. Automatic captions have their own switch. In Cut settings, Default pace shortens pauses of at least 0.30 seconds to 0.10 seconds. Custom gives you control of sensitivity, pauses and padding.
+
+## Editing on the timeline
+
+1. Drag along the waveform or type a time in seconds. The arrows move by 0.05 seconds. Tap **A** at the start, move to the end, then tap **B**. Drag either marker to refine your selection. Tap **Clear** to remove the marks without undoing an edit.
+2. Tap **Split** to divide the timeline at the playhead. Tap a numbered part to select it. **Delete** removes the selected video, audio and caption words together. Undo and Redo operate on your manual edits.
+3. Choose **Zoom** and set the amount. Fixed zoom crops the selected part throughout. Slow zoom starts at the original framing at A and reaches your chosen magnification at B. Drag the picture to adjust the crop. Unselected footage keeps its framing. The editor never adds zooms or transitions automatically.
+4. Choose **Text** to add a timed overlay. Swipe through ten templates, choose a font and size, then drag the text in the picture. Play to see the animation. **Apply** saves your change. Without a selection the initial text range is up to 2.5 seconds from the playhead.
+5. Drag a green caption directly to move it. Select A and B first to change only that interval. Without a selection a drag sets the position for the whole current cut. Tap **Captions** and **Follow chin** to restore automatic placement on a range. Only captions added by the editor can move.
+6. Open **Edits** to change the timing or remove an overlay, zoom or caption position. Manual edits follow their source frames as you cut or reorder clips. A range spanning several clips shares one edit. **Reset timeline edits** clears the manual changes, which you can restore with Undo.
+
+## Automatic processing
 
 Speech only, Keep me in frame and Keep the last take start on each time. The editor looks for speech, a visible face and nearby repeated phrases in the recording or across neighboring clips. It keeps the final detected take. Different wording can fool the matcher. Turning away can hide a face, and a second person can count as a face. Turn off the relevant switch to restore footage. Turn off Keep me in frame for voiceovers. Turn off Speech only too for silent shots.
 
@@ -10,13 +23,11 @@ English captions are enabled by default. The first use loads about 57 MB of mode
 
 Captions appear in green one word at a time below the chin. The editor samples the video six times a second and follows the bottom of a detected face. During a voiceover without a visible face it uses a fixed point at 43% of frame height. The editor checks for existing green captions to avoid duplicates. Existing text is part of the image and cannot move. Use the original recording for new tracking. When rendering new captions the editor decodes and checks up to three words in the saved MP4 before offering it for download. You can adjust timing per clip or enter text manually for approximate timing. An optional white title appears at the beginning. Both are rendered into the video. Turn captions off if they are already present in your recording. Review names, numbers and any words around cuts before sharing.
 
-Auto effects starts on with each launch. The editor looks for emphasis, prices and key words, then chooses a few smooth zooms and transitions. It checks face position and available room before cropping. It skips clips with detected embedded captions and limits zooms to 3% for recordings under 720 pixels on the short side. If the shot is already tight or the speaker moves out of view, the original framing may stay in place. Effects leave the edit timing and sound unchanged. The switch shows how many moves the editor selected for the whole video. Tap Preview on a clip to see its part of the edit.
-
 New installations start with Original size and High quality. Existing size and quality preferences carry over. Tap the export dimensions above Add more videos to change them. The first retained clip sets the frame size and orientation. The editor draws the crop from the original frame before adding the captions and checks the saved dimensions. Start from camera originals to preserve detail. Increasing the output size cannot recover detail lost in a compressed copy.
 
 ## Local development
 
-Serve this directory with a static web server on localhost or HTTPS. The page uses WebCodecs. No build step or API key is required. Run the timing and motion tests with `node tests.mjs` and `node effects.test.mjs`.
+Serve this directory with a static web server on localhost or HTTPS. The page uses WebCodecs. No build step or API key is required. Run `node tests.mjs`, `node manual.test.mjs` and `node titles.test.mjs` to check timing, caption placement, reversible cuts, zooms and title rendering.
 
 ## Credits
 

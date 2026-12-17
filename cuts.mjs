@@ -1,3 +1,4 @@
+import {manualCuts} from './manual.mjs?v=1.5'
 import {retakePlan} from './retakes.mjs?v=1.3'
 
 export function intersect(a,b) {
@@ -26,23 +27,29 @@ export const lengthOf=parts=>parts.reduce((sum,[a,b])=>sum+b-a,0)
 // removing a later take must also restore earlier discarded words.
 export function applyCuts(clips,settings){
   const ready=clips.filter(c=>c.status==='ready')
+  const auto=settings.autoCut!==false
   for(const c of ready){
-    let spans=c.baseSegments??[[0,c.duration]]
-    if(settings.speech){
+    let spans=auto&&c.baseSegments?c.baseSegments:[[0,c.duration]]
+    if(auto&&settings.speech){
       if(!c.hasAudio)spans=[]
       else if(c.spoken&&!c.manual)spans=intersect(spans,c.spoken)
     }
     c.afterSpeech=lengthOf(spans)
-    if(settings.faces&&c.faces)spans=intersect(spans,c.faces)
-    c.segments=spans.filter(([s,e])=>e-s>.075)
+    if(auto&&settings.faces&&c.faces)spans=intersect(spans,c.faces)
+    c.segments=auto?spans.filter(([s,e])=>e-s>.075):spans
     c.frameLoss=Math.max(0,c.afterSpeech-lengthOf(c.segments))
   }
-  const plans=settings.last?retakePlan(ready):[]
+  const plans=auto&&settings.last?retakePlan(ready):[]
   for(const [i,c] of ready.entries()){
     const plan=plans[i]
     c.retakes=plan?.cuts||[]
     c.finalWords=plan?.words||c.words||[]
     if(c.retakes.length)c.segments=exclude(c.segments,c.retakes,c.duration).filter(([s,e])=>e-s>.1)
+    // User edits refer to the original source, applied after speech and retakes.
+    const removed=manualCuts(c)
+    c.userRemoved=removed.length>0&&c.segments.length>0
+    if(removed.length)c.segments=exclude(c.segments,removed,c.duration).filter(([s,e])=>e-s>.03)
+    c.userRemoved=c.userRemoved&&!c.segments.length
     c.keptWords=c.finalWords.filter(w=>c.segments.some(([a,b])=>Math.min(b,w.end)-Math.max(a,w.start)>.001))
   }
 }
