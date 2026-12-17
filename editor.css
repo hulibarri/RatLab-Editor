@@ -37,9 +37,9 @@ h2{font-size:12px;letter-spacing:.09em;margin:21px 0 9px;color:var(--text)}
 .wordSample{background:#27231b;border:1px solid #3c352a;min-width:52px;height:44px;display:grid;place-items:center;border-radius:10px;color:#00ff99;font:23px Caption,sans-serif;paint-order:stroke fill;-webkit-text-stroke:4px black;text-shadow:2px 3px #000}
 .ccDetail{display:grid;flex:1}.ccDetail .hint{font-size:12px}.ccDetail b{font-weight:680}
 input{accent-color:var(--accent)}
-#captions{appearance:none;-webkit-appearance:none;position:relative;cursor:pointer;width:48px;height:29px;border:none;border-radius:28px;background:#4b4439;flex:none;margin:0;transition:background .15s}
-#captions:before{position:absolute;content:"";left:4px;top:4px;border-radius:50%;width:21px;height:21px;background:#fff;transition:transform .15s}
-#captions:checked{background:var(--accent)}#captions:checked:before{transform:translateX(19px)}
+input[role=switch]{appearance:none;-webkit-appearance:none;position:relative;cursor:pointer;width:48px;height:29px;border:none;border-radius:28px;background:#4b4439;flex:none;margin:0;transition:background .15s}
+input[role=switch]:before{position:absolute;content:"";left:4px;top:4px;border-radius:50%;width:21px;height:21px;background:#fff;transition:transform .15s}
+input[role=switch]:checked{background:var(--accent)}input[role=switch]:checked:before{transform:translateX(19px)}
 .titleOptions{border-top:1px solid var(--line)}
 .titleOptions summary{padding:13px 0 10px;font-size:14px;font-weight:550;cursor:pointer}
 .titleOptions summary span{float:right;color:var(--muted);font-size:13px}
@@ -70,3 +70,11 @@ input{accent-color:var(--accent)}
 }
 @media(min-width:700px){header{margin-top:12px}.hero{padding:16px 0 24px}.rat{width:27%}.hero p{max-width:320px}h2{margin-top:26px}.drop .local{font-size:13px}}
 .rat img{transform:scale(1.036);transform-origin:50% 0}
+
+.brand .build{font-size:11px;letter-spacing:.02em;color:var(--muted);align-self:center}
+.rule{border-bottom:1px solid var(--line);padding:13px 0}
+.rule .hint{line-height:1.4;max-width:34em}
+.clipNote{margin:0 0 10px;line-height:1.45}
+.clipNote .btn{margin-left:6px}
+.cc{line-height:1.4}
+@media(max-width:355px){.brand{gap:7px}.brand h1{gap:7px;font-size:15px}.brand img{width:78px}}

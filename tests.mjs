@@ -28,3 +28,38 @@ assert.equal(wordAt(timeline(revised,[],info.duration),4.55).text,'$85,000')
 assert.equal(revise(base,'Hi my golf club noise $85,000.',info).length,6)
 assert.equal(revise([], 'Hello there',info).length,2)
 console.log('Pinehurst pacing, caption edits, retained pauses and cut timing passed.')
+
+import {placement} from './placement.mjs'
+import {intersect,exclude,applyCuts} from './cuts.mjs'
+import {visibleSpans} from './face.mjs'
+import {retakes} from './retakes.mjs'
+import {spans} from './asr/voice.mjs'
+
+const chin=placement([{time:.1,x:.5,y:.32},{time:.25,x:.5,y:.32},{time:.4,x:.5,y:.32},
+  {time:3.2,x:.55,y:.45},{time:3.36,x:.55,y:.45}],[{from:.5,to:3}])
+assert(Math.abs(chin(.12).y-.372)<.001)
+assert(Math.abs(chin(.78).y-.502)<.001)
+assert.equal(placement()(.1).y,.43)
+assert.deepEqual(intersect([[0,4],[6,9]],[[1,5],[8,10]]),[[1,4],[8,9]])
+assert.deepEqual(exclude([[0,9]],[[1,4],[6,9]],9),[[0,1],[4,6]])
+assert.deepEqual(visibleSpans([.05,.02,.05,.06,.06],1),[])
+assert.equal(visibleSpans([.9,.9,.2,.1,.1,.9,.9],7/6).length,2)
+assert.equal(visibleSpans([.9,.9,.2,.9,.9],5/6).length,1)
+assert.equal(spans([0,.99,.5,.2,0,0,.8,0],.256).length,0)
+assert.equal(spans([.99,.84,.96,.81,.96,.1,.08],.224).length,1)
+const speech=text=>text.split(' ').map((text,i)=>({text,start:i*.3,end:i*.3+.3}))
+const phrase='Watch the ball.'
+const attempts=speech([phrase,phrase,phrase].join(' '))
+const take={status:'ready',hasAudio:true,duration:2.7,words:attempts,baseSegments:[[0,2.7]],faces:[[0,2.7]],spoken:[[0,2.7]]}
+applyCuts([take],{last:true,speech:true,faces:true})
+assert.equal(take.keptWords.length,3)
+assert(take.segments[0][0]>1.79)
+applyCuts([take],{last:false,speech:true,faces:true})
+assert.equal(take.keptWords.length,9)
+take.faces=[]
+applyCuts([take],{faces:true})
+assert.equal(take.segments.length,0)
+applyCuts([take],{faces:false})
+assert.equal(take.keptWords.length,9)
+assert.deepEqual(retakes([{words:speech('I love the blue. I love the red.'),duration:2.4}]),[[]])
+console.log('Chin tracking, speech, visibility, final takes and reversible cuts passed.')

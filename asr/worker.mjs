@@ -1,4 +1,5 @@
 import assets from './assets.mjs'
+import {voice} from './voice.mjs?v=1.3'
 const sr=16000
 const tell=(progress,status)=>self.postMessage({progress,status})
 const base=new URL('.',import.meta.url)
@@ -101,16 +102,39 @@ function append(words, chunks,from,until){
  }
  words.push(...group.filter(w=>w.end>w.start))
 }
+// Constrain edge timestamps that Whisper sometimes stretches across
+// handling noise, and discard bracketed nonverbal labels.
+function speechWords(words,spans){
+ const clean=[]
+ let bracket=false
+ for(const w of words){
+  const opens=/^[[(]/.test(w.text)
+  if(bracket||opens){
+   bracket=!/[)\]]/.test(w.text)
+   continue
+  }
+  if(/^([♪♫]+|blank_audio|silence)$/i.test(w.text))continue
+  const window=spans.find(([a,b])=>w.start<b&&w.end>a)
+  if(!window)continue
+  let [start,end]=window
+  if(w.end-w.start>1.25&&w.text.length<5)start=Math.max(start,w.end-.42)
+  clean.push({...w,start:Math.max(start,w.start),end:Math.min(end,w.end)})
+ }
+ return clean.filter(w=>w.end>w.start)
+}
 let model
 self.onmessage=async({data:{pcm}})=>{
  try{
   if(!(pcm instanceof Float32Array)||!pcm.length)throw Error('Missing audio samples.')
   tell(.005,'Loading speech model')
   model??=await load()
+  tell(.24,'Finding speech')
+  const spoken=await voice(pcm)
   const ends=windows(pcm),words=[]
   for(let i=1;i<ends.length;i++){
    const from=ends[i-1],to=ends[i]
    tell(.25+.74*from/pcm.length,'Captioning '+i+' of '+(ends.length-1))
+   if(!spoken.some(([a,b])=>a<to/sr&&b>from/sr))continue
    const audio=pcm.subarray(from,to)
    let power=0
    for(const s of audio)power+=s*s
@@ -119,6 +143,6 @@ self.onmessage=async({data:{pcm}})=>{
    append(words,answer.chunks,from/sr,to/sr)
   }
   tell(1,'Finishing captions')
-  self.postMessage({words})
+  self.postMessage({words:speechWords(words,spoken),spoken})
  }catch(e){self.postMessage({error:String(e?.message||e).slice(0,300)})}
 }

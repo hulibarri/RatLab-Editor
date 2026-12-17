@@ -10,9 +10,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="RL Editor">
-<link rel="manifest" href="manifest.webmanifest?v=1.2">
+<link rel="manifest" href="manifest.webmanifest?v=1.3">
 <link rel="icon" href="favicon-32.png" type="image/png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=1.2">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=1.3">
 <style>
   :root {
     --bg: #0b0a08;
@@ -134,14 +134,14 @@
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
   [hidden] { display: none !important; }
 </style>
-<link rel="stylesheet" href="editor.css">
+<link rel="stylesheet" href="editor.css?v=1.3">
 </head>
 <body>
 <div class="wrap">
   <header>
     <div class="brand">
       <img src="wordmark.webp" alt="RatLab">
-      <h1>Editor</h1>
+      <h1>Editor</h1><span class="build">1.3</span>
     </div>
     <button class="icon-btn" id="openSettings" aria-label="Settings">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
@@ -157,7 +157,7 @@
   <div class="drop" id="emptyState">
     <div class="hero">
       <div><div class="bigTitle">Cut the<br>dead air<span>.</span></div>
-      <p>Trim pauses, join clips and add captions.</p></div>
+      <p>Trim pauses and retakes. Add captions that follow you.</p></div>
       <div class="rat" aria-hidden="true"><img src="rat-cream.webp" alt=""></div>
     </div>
     <button class="btn primary" id="addFirst"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M12 8v8m-4-4h8"/></svg>Add videos</button>
@@ -174,7 +174,7 @@
   <h2>Captions</h2>
   <div class="card">
     <label class="captionRow" for="captions"><span class="wordSample" aria-hidden="true">Aa</span>
-      <span class="ccDetail"><b>Auto captions</b><span class="hint" id="ccHint">English · One word at a time</span></span>
+      <span class="ccDetail"><b>Auto captions</b><span class="hint" id="ccHint">One word at a time, just below your chin</span></span>
       <input type="checkbox" id="captions" role="switch" checked>
     </label>
     <details class="titleOptions"><summary>Opening title <span>Optional</span></summary>
@@ -184,6 +184,12 @@
   </div>
   <h2>Cut settings</h2>
   <div class="card">
+    <label class="captionRow rule"><span class="ccDetail"><b>Keep the last take</b><span class="hint">Cut earlier attempts at the same line.</span></span>
+      <input id="last" type="checkbox" role="switch" checked></label>
+    <label class="captionRow rule"><span class="ccDetail"><b>Speech only</b><span class="hint">Remove sniffs and handling noise between lines.</span></span>
+      <input id="speech" type="checkbox" role="switch" checked></label>
+    <label class="captionRow rule"><span class="ccDetail"><b>Keep me in frame</b><span class="hint">Require a visible face. Turn off for closeups or voiceovers.</span></span>
+      <input id="faces" type="checkbox" role="switch" checked></label>
     <div class="row" id="paceRow">
       <div class="seg" id="modeSeg"><button data-mode="pinehurst">Pinehurst</button><button data-mode="custom">Custom</button></div>
       <div class="hint" id="paceHelp">Shorten pauses of 0.30s or more to 0.10s.</div>
@@ -206,7 +212,7 @@
     </div>
     </div>
   </div>
-  <p class="hint" id="captionNote">English captions need a 55 MB download on first use. Check names and numbers before saving.</p>
+  <p class="hint" id="captionNote">Use original video without captions. The first scan downloads about 57 MB. Preview cuts and check names and numbers before saving.</p>
 </div>
 
 <div class="dock">
@@ -308,9 +314,17 @@
 <script type="module">
 import * as MB from './lib/mediabunny.min.mjs?v=1.66.5';
 
-import {pinehurst,captions} from './editor.mjs';
-const VERSION = '1.2';
+import {pinehurst,captions} from './editor.mjs?v=1.3';
+import {detectFaces} from './face.mjs?v=1.3';
+import {applyCuts} from './cuts.mjs?v=1.3';
+import {verifyCaptions} from './verify.mjs?v=1.3';
+const VERSION = '1.3';
 const NEWS = {
+  '1.3': [
+    'Captions follow your chin. Start with the original recording so the words appear only once.',
+    'The editor checks for speech and a visible face, then keeps the last take when it detects a repeated line.',
+    'All three cut settings start on. Turn one off to restore the parts it removed.',
+  ],
   '1.2': [
     'Pinehurst pacing keeps short beats and trims longer pauses to a tenth of a second.',
     'English captions appear one word at a time. Tap Edit words to correct any clip before you save.',
@@ -341,7 +355,16 @@ const settings = Object.assign({ captions:true, mode:'pinehurst', sens: 65, paus
 const clips = [];
 let nextId = 1;
 let analyzing = false;
-const cc=captions({clips,settings,store,renderTotals,openSheet,closeSheet,toast});
+// Recording defaults are intentional on each launch, even on old installs.
+Object.assign(settings,{captions:true,last:true,speech:true,faces:true});
+const cc=captions({clips,settings,refresh,renderTotals,openSheet,closeSheet,toast});
+for(const id of ['last','speech','faces']){
+  $(id).checked=true;
+  $(id).onchange=()=>{
+    settings[id]=$(id).checked;
+    refresh();cc.run();
+  };
+}
 function setMode(mode){
   settings.mode=mode;
   $('manual').hidden=mode!=='custom';
@@ -389,6 +412,7 @@ async function analyze(clip) {
   try {
     const vt = await input.getPrimaryVideoTrack();
     if (!vt) throw new Error('No video found in this file.');
+    clip.aspect=(await vt.getDisplayWidth())/(await vt.getDisplayHeight());
     const at = await input.getPrimaryAudioTrack();
     clip.t0 = await input.getFirstTimestamp();
     clip.duration = (await input.computeDuration()) - clip.t0;
@@ -480,7 +504,11 @@ function computeSegments(clip) {
 }
 
 function recomputeAll() {
-  for (const c of clips) if (c.status === 'ready') c.segments = computeSegments(c);
+  for (const c of clips) if (c.status === 'ready') c.baseSegments=computeSegments(c);
+  refresh();
+}
+function refresh(){
+  applyCuts(clips,settings);
   renderAll();
 }
 
@@ -510,7 +538,7 @@ function clipEl(clip) {
     if (b.dataset.act === 'up' && i > 0) { clips.splice(i, 1); clips.splice(i - 1, 0, clip); }
     if (b.dataset.act === 'down' && i < clips.length - 1) { clips.splice(i, 1); clips.splice(i + 1, 0, clip); }
     if (b.dataset.act === 'preview') return preview(clip);
-    renderAll();
+    refresh();
   });
   $('clips').appendChild(el);
   return el;
@@ -519,6 +547,7 @@ function clipEl(clip) {
 function renderProgress(clip) {
   const el = clipEl(clip);
   const bar = el.querySelector('.bar > i');
+  if(clip.scanLabel)el.querySelector('.status').textContent=clip.scanLabel;
   if (bar) bar.style.width = Math.round((clip.progress || 0) * 100) + '%';
 }
 
@@ -531,7 +560,7 @@ function renderClip(clip) {
   if (clip.status === 'analyzing' || clip.status === 'queued') {
     meta.textContent = clip.duration ? fmt(clip.duration) : '';
     canvas.hidden = true; previewBtn.disabled = true;
-    body.innerHTML = `<div class="status">${clip.status === 'queued' ? 'Waiting…' : 'Finding the talking…'}</div><div class="bar"><i></i></div>`;
+    body.innerHTML = `<div class="status">${clip.status === 'queued' ? 'Waiting…' : 'Reading audio…'}</div><div class="bar"><i></i></div>`;
     renderProgress(clip);
     return;
   }
@@ -543,8 +572,21 @@ function renderClip(clip) {
     return;
   }
   body.innerHTML = ''; body.style.marginBottom = '';
-  if (!clip.hasAudio) { body.innerHTML = '<div class="status" style="margin-bottom:8px">No sound in this video, so it\'s kept whole.</div>'; }
-  previewBtn.disabled = false; canvas.hidden = false;
+  let note='';
+  if(!clip.hasAudio)note=settings.speech?'Silent clip removed. Turn off Speech only to keep it.':'This recording has no audio.';
+  else if(clip.faceError)note=settings.faces?'Face scan failed. Retry or turn off Keep me in frame.':'Face scan unavailable. Captions will stay at upper chest height.';
+  else if(settings.faces&&!clip.faces?.length)note='No face found. Turn off Keep me in frame to include this shot.';
+  else if(clip.spoken?.length===0&&settings.speech)note='Turn off Speech only to include silent footage.';
+  if(note){
+    const div=document.createElement('div');
+    div.className='status clipNote';div.textContent=note;body.appendChild(div);
+    if(clip.faceError){
+      const retry=document.createElement('button');retry.className='btn small';retry.textContent='Retry scan';
+      retry.onclick=()=>{clip.status='queued';clip.faceError=null;clip.scanLabel='';addFiles([]);};
+      div.appendChild(retry);
+    }
+  }
+  previewBtn.disabled=cc.missing(clip)||!clip.segments.length;canvas.hidden=false;
   const kept = clip.segments.reduce((a, s) => a + s[1] - s[0], 0);
   meta.innerHTML = `${fmt(clip.duration)} → <b>${fmt(kept)}</b>`;
   drawTimeline(canvas, clip);cc.display(clip);
@@ -591,10 +633,17 @@ function renderTotals() {
     $('totBig').innerHTML = `${fmt(kept)} <span>from ${fmt(orig)}</span>`;
     $('totSmall').textContent = busy ? 'Reading videos…' : `${ready.length} clip${ready.length === 1 ? '' : 's'} · cuts ${orig ? Math.round((1 - kept / orig) * 100) : 0}% dead air`;
   }
+  const failed=settings.faces&&ready.some(c=>c.faceError);
   const waiting=clips.some(cc.missing);
   const issue=clips.some(c=>cc.missing(c)&&c.issue);
-  if(waiting)$('totSmall').textContent=issue?'Review captions above':'Writing captions…';
-  $('makeBtn').disabled = !supported || busy || waiting || !ready.length || kept <= 0;
+  if(!busy&&ready.length){
+    const n=ready.reduce((s,c)=>s+(cc.burn(c)?c.keptWords?.length||0:0),0);
+    $('totSmall').textContent=kept<=0?'No clips kept. Review cut settings.':
+      n?n+' captions · '+fmt(orig-kept)+' cut':ready.some(c=>c.baked)?'Existing captions kept':'No new captions';
+  }
+  if(waiting&&!busy)$('totSmall').textContent=issue?'Review words above':'Finding speech and retakes…';
+  if(failed)$('totSmall').textContent='Review face scan above';
+  $('makeBtn').disabled = !supported || busy || waiting || failed || !ready.length || kept <= 0;
 }
 
 function renderAll() {
@@ -618,8 +667,21 @@ async function addFiles(files) {
   let next;
   while ((next = clips.find((c) => c.status === 'queued'))) {
     await analyze(next);
-    if (next.status === 'ready') next.segments = computeSegments(next);
-    renderAll();
+    if(next.status==='ready'){
+      const c=next;
+      c.status='analyzing';c.scanLabel='Finding your face…';c.progress=0;renderClip(c);
+      try{
+        c.faces=await detectFaces(c,fraction=>{
+          c.progress=fraction;c.scanLabel='Tracking your chin · '+Math.round(fraction*100)+'%';
+          renderProgress(c);
+        });
+        c.faceError=null;
+      }catch(error){
+        console.warn('Face detection',error);c.faceError=error.message;c.faces=undefined;
+      }
+      c.scanLabel='';c.status='ready';c.baseSegments=computeSegments(c);
+    }
+    refresh();
   }
   analyzing = false;
   renderAll();cc.run();
@@ -736,7 +798,7 @@ async function exportClip() {
   const job = { cancelled: false, output: null };
   if(resultUrl){$('resultVideo').removeAttribute('src');$('resultVideo').load();URL.revokeObjectURL(resultUrl);resultUrl=null;}
   exportJob = job;
-  let wakeLock = null;
+  let wakeLock = null, paint = null;
   try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
 
   try {
@@ -761,7 +823,7 @@ async function exportClip() {
     }
     const aCodec=anyAudio?await MB.getFirstEncodableAudioCodec(['aac','opus'],config):null;
     if(anyAudio&&!aCodec)throw Error('Audio export is unavailable. Try Safari or Chrome.');
-    const paint=await cc.output(list,W,H);
+    paint=await cc.output(list,W,H);
     if(job.cancelled)throw Error('cancelled');
 
     const output = new MB.Output({ format: new MB.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new MB.BufferTarget() });
@@ -832,6 +894,7 @@ async function exportClip() {
 
     $('expStatus').textContent = 'Finishing up…';
     await output.finalize();
+    let verified=0;
     const blob = new Blob([output.target.buffer], { type: 'video/mp4' });
     const saved=new MB.Input({source:new MB.BlobSource(blob),formats:[MB.MP4]});
     try{
@@ -839,9 +902,13 @@ async function exportClip() {
       if(!video||(anyAudio&&!audio))throw Error('The saved video is missing a track. Try a smaller output size.');
       const durations=await Promise.all([video,...(audio?[audio]:[])].map(t=>t.computeDuration()));
       if(durations.some(d=>Math.abs(d-offset)>.25))throw Error('Export timing did not match the cuts. Try a shorter recording.');
+      if(paint){
+        $('expStatus').textContent='Checking captions in the MP4…';
+        verified=await verifyCaptions(video,paint.tracks,W,H);
+      }
     }finally{saved.dispose();}
     if(job.cancelled)throw Error('cancelled');
-    showResult(blob, offset);
+    showResult(blob, offset,verified,list.some(c=>c.baked));
   } catch (err) {
     if (job.cancelled || err.message === 'cancelled') { closeSheet('exportSheet'); toast('Cancelled'); }
     else {
@@ -851,20 +918,22 @@ async function exportClip() {
     }
     try { await job.output?.cancel(); } catch {}
   } finally {
+    paint?.release();
     exportJob = null;
     try { await wakeLock?.release(); } catch {}
   }
 }
 
 let resultUrl = null;
-function showResult(blob, seconds) {
+function showResult(blob, seconds, verified, existing) {
   if (resultUrl) URL.revokeObjectURL(resultUrl);
   resultUrl = URL.createObjectURL(blob);
   const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '.');
-  const name = `Rat Lab Edit ${stamp}.mp4`;
+  const name = `Rat Lab ${verified?"Captioned":"Edit"} ${stamp}.mp4`;
   $('exportWorking').hidden = true; $('exportDone').hidden = false;
   $('resultVideo').src = resultUrl;
   $('resultInfo').textContent = `${fmt(seconds)} long · ${(blob.size / 1048576).toFixed(1)} MB`;
+  $('resultInfo').textContent+=verified?' · Captions checked in MP4':existing?' · Existing captions':' · No new captions';
   const dl = $('downloadBtn'); dl.href = resultUrl; dl.download = name;
   const file = new File([blob], name, { type: 'video/mp4' });
   let canShare=false;

@@ -75,6 +75,7 @@ export function timeline(words,cuts,duration,delay=0){
     const start=Math.max(0,a+delay),end=Math.min(limit,b+delay)
     if(end>start)items.push({text:clean(w.text),start,end})
   }
+  if(items[0]?.start<.18)items[0].start=0
   // Give very fast words a few frames and fill small gaps between neighbors.
   const min=Math.min(.083,limit/Math.max(1,items.length))
   for(let i=items.length-1,edge=limit;i>=0;i--){
@@ -85,7 +86,7 @@ export function timeline(words,cuts,duration,delay=0){
     const w=items[i],next=items[i+1]?.start??limit
     if(i)w.start=Math.max(w.start,items[i-1].start+min)
     w.end=Math.min(next,Math.max(w.end+.065,w.start+min))
-    if(next-w.end<.095)w.end=next
+    if(next-w.end<.25)w.end=next
   }
   for(let i=0;i<items.length;i++){
     const w=items[i],next=items[i+1]?.start??limit
@@ -102,7 +103,7 @@ export async function loadFonts(){
   const faces=await Promise.all(['Caption','Hook'].map(f=>document.fonts.load('100px '+f)))
   if(faces.some(list=>!list.length))throw Error('Could not load captions.')
 }
-function letter(c,text,width,height,y,scale,hook=false){
+function letter(c,text,width,height,y,scale,hook=false,x=.5){
   const unit=Math.min(width,height*1.1)
   const size=unit*(hook?.092:.061)
   c.save()
@@ -110,7 +111,8 @@ function letter(c,text,width,height,y,scale,hook=false){
   c.textAlign='center';c.textBaseline='alphabetic'
   const measure=c.measureText(text)
   const s=Math.min(size/100,width*(hook?.685:.86)/Math.max(1,measure.width))*scale
-  c.translate(width*.5,height*y)
+  const edge=Math.min(width*.5,measure.width*s*.5+size*.47)
+  c.translate(Math.max(edge,Math.min(width-edge,width*x)),height*y)
   c.scale(hook?s*1.15:s,s)
   if(hook)c.transform(1,0,-.19,1,0,0)
   const mid=(c.measureText('H').actualBoundingBoxAscent||72)*.5
@@ -144,6 +146,7 @@ export function painter(words,options,cuts,duration){
     if(!item)return
     const p=Math.min(1,(time-item.start)/Math.min(.095,(item.end-item.start)*.6))
     const pop=1-.15*(1-p)**3+.06*Math.sin(Math.PI*p)
-    letter(ctx,item.text,w,h,options.position,pop)
+    const pos=typeof options.position==='function'?options.position(time):{x:.5,y:options.position??.43}
+    letter(ctx,item.text,w,h,pos.y,pop,false,pos.x)
   }
 }
