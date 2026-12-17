@@ -38,7 +38,7 @@ async function score(rgba) {
     d[i+2*n]=rgba[j]
   }
   const out=await session.run({input})
-  let best=0,x=0,y=0
+  let best=0,x=0,y=0,top=0,boxWidth=0
   for (const s of [8,16,32]) {
     const cls=out['cls_'+s].data, obj=out['obj_'+s].data
     const boxes=out['bbox_'+s].data, cols=width/s
@@ -47,10 +47,12 @@ async function score(rgba) {
       best=cls[i]*obj[i]
       x=(i%cols+boxes[i*4])*s
       y=(Math.floor(i/cols)+boxes[i*4+1]+.5*Math.exp(boxes[i*4+3]))*s
+      top=y-s*Math.exp(boxes[i*4+3])
+      boxWidth=s*Math.exp(boxes[i*4+2])
     }
   }
   for (const t of Object.values(out)) t.dispose()
-  return {score:Math.sqrt(best),x,y}
+  return {score:Math.sqrt(best),x,y,top,boxWidth}
 }
 
 self.onmessage=async ({data})=>{

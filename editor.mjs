@@ -1,5 +1,6 @@
 import {normalize,revise,painter,loadFonts,timeline} from './captions.mjs?v=1.3'
 import {placement} from './placement.mjs?v=1.3'
+import {planEffects} from './effects.mjs?v=1.4'
 import {plan,timeMap} from './pace.mjs'
 
 export function pinehurst(clip){
@@ -151,7 +152,17 @@ export function captions({clips,settings,refresh,renderTotals,openSheet,closeShe
     $('ccHint').textContent=enabled()?'One word at a time, just below your chin':'No new captions on this export'
     refresh();run()
   }
-  function makeTrack(clip,index,trim=true,aspect=clip.aspect||9/16){
+  const still={events:[],at:()=>({scale:1,x:0,y:0})}
+  const motion=list=>settings.effects?planEffects(list):list.map(()=>still)
+  function effectsSummary(list){
+    const events=motion(list).flatMap(t=>t.events)
+    if(!events.length)return 'Keeping the original framing for this cut'
+    return ['zoom','transition'].map(kind=>{
+      const n=new Set(events.filter(e=>e.kind===kind).map(e=>e.id)).size
+      return n?n+' '+kind+(n===1?'':'s'):''
+    }).filter(Boolean).join(' · ')
+  }
+  function makeTrack(clip,index,fx,trim=true,aspect=clip.aspect||9/16){
     const cfg=options()
     if(index)cfg.headline=''
     cfg.delay=(clip.delay||0)/1000
@@ -159,28 +170,31 @@ export function captions({clips,settings,refresh,renderTotals,openSheet,closeShe
     const show=burn(clip)
     const source=show?(trim?clip.finalWords:clip.words)||[]:[]
     const position=placement(clip.chins,cuts,clip.aspect)
-    // Reproject into the same contain rectangle used for mixed orientations.
+    // Map to the cropped source first, then into the contained picture.
+    // Caption sizes and the opening title stay constant as the camera moves.
     const kx=Math.min(1,clip.aspect/aspect)||1,ky=Math.min(1,aspect/clip.aspect)||1
     cfg.position=t=>{
-      const p=position(t)
-      return {x:.5+(p.x-.5)*kx,y:.5+(p.y-.5)*ky}
+      const p=position(t),m=fx.at(t)
+      return {x:.5+(p.x*m.scale+m.x-.5)*kx,y:.5+(p.y*m.scale+m.y-.5)*ky}
     }
     return {position:cfg.position,expected:show,words:timeline(source,cuts,clip.duration,cfg.delay),
-      draw:painter(source,cfg,cuts,clip.duration)}
+      kx,ky,fx,draw:painter(source,cfg,cuts,clip.duration)}
   }
   function preview(c){
     const v=$('previewVideo'),canvas=$('capLayer'),ctx=canvas.getContext('2d')
     const map=timeMap(gaps(c))
-    let last=null,skip,draw,cache
+    const list=clips.filter(x=>x.status==='ready'&&x.segments.length)
+    const index=list.indexOf(c)
+    const fx=motion(list)[index]||still
+    let last=null,skip,track,cache
     loadFonts().then(()=>last=null).catch(()=>toast('Caption font unavailable. Try again online.'))
     return ()=>{
       if(!v.videoWidth||!v.clientHeight)return
-      const s=Math.min(v.clientWidth/v.videoWidth,v.clientHeight/v.videoHeight)
-      const width=Math.round(s*v.videoWidth),height=Math.round(s*v.videoHeight)
+      const width=v.clientWidth,height=v.clientHeight
       const key=[width,height,$('skipCuts').checked,c.words?.length].join(',')
       if(cache!==key){
         skip=$('skipCuts').checked
-        draw=makeTrack(c,clips.filter(x=>x.status==='ready'&&x.segments.length).indexOf(c),skip).draw
+        track=makeTrack(c,index,skip?fx:still,skip)
         canvas.width=width*2;canvas.height=height*2
         canvas.style.width=width+'px';canvas.style.height=height+'px'
         cache=key;last=null
@@ -188,22 +202,30 @@ export function captions({clips,settings,refresh,renderTotals,openSheet,closeShe
       const time=v.currentTime
       if(last===time)return
       last=time;ctx.clearRect(0,0,canvas.width,canvas.height)
-      draw(ctx,canvas.width,canvas.height,skip?map(time):time)
+      const t=skip?map(time):time
+      const m=track.fx.at(t)
+      v.style.transform=m.scale===1?'none':'translate('+m.x*100+'%,'+m.y*100+'%) scale('+m.scale+')'
+      track.draw(ctx,canvas.width,canvas.height,t)
     }
   }
   async function output(list,width,height){
     if(list.some(missing))throw Error('Review unfinished captions before exporting.')
-    if(!options().headline&&!list.some(burn))return null
-    try{await loadFonts()}catch{throw Error('The caption font did not load. Reconnect and try again.')}
+    const plans=motion(list)
+    const hasText=options().headline||list.some(burn)
+    if(!hasText&&!plans.some(p=>p.events.length))return null
+    if(hasText){
+      try{await loadFonts()}catch{throw Error('The caption font did not load. Reconnect and try again.')}
+    }
     const canvas=document.createElement('canvas')
     canvas.width=width;canvas.height=height
     const ctx=canvas.getContext('2d',{alpha:false})
     if(!ctx)throw Error('Try 720p output to reduce memory use.')
+    ctx.imageSmoothingQuality='high'
     const tracks=[]
     let offset=0
     for(let i=0;i<list.length;i++){
       const clip=list[i]
-      const track=makeTrack(clip,i,true,width/height)
+      const track=makeTrack(clip,i,plans[i],true,width/height)
       if(track.expected&&!track.words.length)throw Error('No captions overlap this cut. Review the words and timing.')
       tracks.push({offset,...track})
       offset+=clip.segments.reduce((s,[a,b])=>s+b-a,0)
@@ -212,13 +234,23 @@ export function captions({clips,settings,refresh,renderTotals,openSheet,closeShe
     const paint=sample=>{
       const t=sample.timestamp
       while(index+1<tracks.length&&t>=tracks[index+1].offset-1e-6)index++
-      sample.draw(ctx,0,0,width,height)
-      tracks[index].draw(ctx,width,height,Math.max(0,t-tracks[index].offset))
+      const track=tracks[index],time=Math.max(0,t-track.offset)
+      const {x,y,scale}=track.fx.at(time)
+      const w=track.kx*width,h=track.ky*height
+      const sw=sample.displayWidth/scale,sh=sample.displayHeight/scale
+      if(w<width||h<height){
+        ctx.fillStyle='black'
+        ctx.fillRect(0,0,width,height)
+      }
+      // Decode at source resolution, crop and scale once. The sample handles
+      // iPhone rotation. Fit into the same rectangle even for mixed aspect ratios.
+      sample.draw(ctx,-x*sw,-y*sh,sw,sh,(width-w)/2,(height-h)/2,w,h)
+      track.draw(ctx,width,height,time)
       return canvas
     }
     paint.tracks=tracks
     paint.release=()=>{canvas.width=canvas.height=0}
     return paint
   }
-  return {display,run,preview,output,missing,burn}
+  return {display,run,preview,output,missing,burn,effectsSummary}
 }

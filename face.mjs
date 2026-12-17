@@ -79,7 +79,7 @@ export async function detectFaces(clip,onProgress=()=>{}){
     const sink=new MB.CanvasSink(vt,{width,height,fit:'contain',poolSize:1})
     const n=Math.ceil(clip.duration*fps)
     const times=Array.from({length:n},(_,i)=>(clip.t0??0)+(i/fps+Math.min(clip.duration,(i+1)/fps))/2)
-    worker=new Worker(new URL('./face/detector.mjs',import.meta.url),{type:'module'})
+    worker=new Worker(new URL('./face/detector.mjs?v=1.4',import.meta.url),{type:'module'})
     await request(worker,{width,height})
     const scores=[], chins=[]
     const clamp=x=>Math.max(0,Math.min(1,x))
@@ -99,7 +99,9 @@ export async function detectFaces(clip,onProgress=()=>{}){
           chins.push({
             time:times[scores.length]-(clip.t0??0),
             x:clamp(.5+(hit.x-width/2)/(w*scale)),
-            y:clamp(.5+(hit.y-height/2)/(h*scale))
+            y:clamp(.5+(hit.y-height/2)/(h*scale)),
+            top:clamp(.5+(hit.top-height/2)/(h*scale)),
+            width:clamp(hit.boxWidth/(w*scale))
           })
         }
         scores.push(hit.score)
