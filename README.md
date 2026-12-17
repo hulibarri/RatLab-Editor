@@ -1,6 +1,6 @@
 # RatLab Editor
 
-[Open RatLab Editor](https://hulibarri.github.io/RatLab-Editor/?v=1.6.0)
+[Open RatLab Editor](https://hulibarri.github.io/RatLab-Editor/?v=1.6.1)
 
 Add one or more original videos. Check names and numbers with **Edit words**, then tap **Edit video**. Tap **Done** to return to the clips and **Make clip** to export. Clips, edit history and video previews live in the current tab. Save your MP4 before closing or reloading.
 
@@ -17,9 +17,11 @@ Pinch the waveform or tap **+** to see smaller time intervals. The magnified vie
 5. Drag a green caption directly to move it. Select A and B first to change only that interval. Without a selection a drag sets the position for the whole current cut. Tap **Captions** and **Follow chin** to restore automatic placement on a range. Only captions added by the editor can move.
 6. Tap a text box and choose **Delete text**. You can also delete it from **Edits** if it overlaps another title or is outside the current frame. Open **Edits** to change the timing or remove a zoom or caption position. Manual edits follow their source frames as you cut or reorder clips. A range spanning several clips shares one edit. **Reset timeline edits** clears the manual changes, which you can restore with Undo.
 
+If your timeline is missing the zoom controls, save the current MP4 before closing the tab. Open the current link in a separate tab and add the original clips. The editable timeline stays in its original tab.
+
 ## Playback and undo
 
-When more than one piece of video is kept, the editor prepares a continuous, smaller playback copy on this device. You can scrub and edit while it is being made. The Play button becomes available when it finishes. Titles, captions and video zooms stay editable. Changing the actual cuts or clip order can require another preview. If the device cannot create or play the copy, a message tells you that playback uses the originals and may pause at cuts. Export always uses the original files.
+When more than one piece of video is kept, the editor prepares a continuous, smaller playback copy on this device. You can scrub and edit while it is being made. Look for **Joined preview** above the waveform. This means playback will cross the white lines without loading another file. If the first attempt fails, the editor tries a smaller copy with lighter audio processing. The Play button becomes available when it finishes. Titles, captions and video zooms stay editable. Changing the actual cuts or clip order can require another preview. If the device cannot create or play the copy, a message tells you that playback uses the originals and may pause at cuts. Export always uses the original files.
 
 Undo and Redo cover the current session, including adding, removing or reordering clips, cut settings, caption text and timing, the opening title, output settings and timeline edits. An open tool has its own history. **Apply** saves its changes as one project step. A drag or a burst of typing is one step. You can also use Ctrl or Command with Z, and Shift with that shortcut for Redo. Project history keeps the last 100 steps in the current tab. Moving the playhead, changing the waveform view and playing the video do not change the edit history.
 

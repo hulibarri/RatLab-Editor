@@ -1,7 +1,7 @@
 import {project,addRange,removeItem,split,zoomAt} from './manual.mjs?v=1.5'
 import {styles,fonts,loadTitleFonts,drawTitle} from './titles.mjs?v=1.5'
-import {waveform} from './wave.mjs?v=1.6'
-import {playbackCache} from './playback.mjs?v=1.6'
+import {waveform} from './wave.mjs?v=1.6.1'
+import {playbackCache} from './playback.mjs?v=1.6.1'
 
 const $=id=>document.getElementById(id)
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
@@ -16,6 +16,9 @@ const label=item=>item.kind==='caption'?(item.auto?'Follow chin':'Caption positi
   item.kind==='text'?item.text:(item.ramp?'Slow zoom':'Fixed zoom')+' · '+item.scale.toFixed(2)+'×'
 
 export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeSheet,outputSize}){
+  if(!history||!encode||!$('moreDetail')){
+    return {open:()=>toast('Open the current editor in a new tab.'),reset(){},prepare(){},suspend(){}}
+  }
   const modal=$('studio'),v=$('footage'),canvas=$('graphics'),ctx=canvas.getContext('2d')
   const timeField=$('gotoTime'),screen=$('screen'),frame=$('picture')
   // A single preview decoder keeps memory down on mobile. Hold its last
@@ -76,10 +79,16 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
   function status(job=cache.job){
     const hint=$('waveHint')
     $('run').disabled=!!job?.busy
-    hint.dataset.state=job?.busy?'busy':job?.error?'error':''
-    hint.textContent=job?.busy?'Preparing preview '+job.progress+'%':job?.error?'Original preview · cuts may pause':
-      magnification>1?'Swipe to pan':'Pinch to zoom'
-    if(job?.busy)$('editCaption').textContent='Preparing playback · '+job.progress+'%. You can edit now.'
+    const preparingText=job?.compact?'Trying smaller preview':'Preparing preview'
+    const tip=magnification>1?'Swipe to pan':'Pinch to zoom'
+    hint.dataset.state=job?.busy?'busy':job?.error?'error':job?.url?'joined':''
+    hint.textContent=job?.busy?preparingText+' '+job.progress+'%':job?.error?'Original playback · cuts may pause':tip
+    if(job?.url){
+      const label=document.createElement('strong')
+      label.textContent='Joined preview'
+      hint.prepend(label)
+    }
+    if(job?.busy)$('editCaption').textContent=preparingText+' · '+job.progress+'%. You can edit now.'
     else if(!$('editMovie').disabled)$('editCaption').textContent=job?.error?'Using originals. Playback may pause at cuts.':
       'Mark two points to cut, zoom or add text. Drag captions to move them.'
   }
@@ -302,7 +311,9 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     const url=sourceUrl
     v.play().catch(e=>{
       if(playing&&sourceUrl===url&&e.name!=='AbortError'){
-        pause();toast('Tap Play to resume this clip.')
+        pause()
+        if(joined&&e.name==='NotSupportedError'&&cache.job?.url===url){cache.fail(e);return}
+        toast('Tap Play to resume this clip.')
       }
     })
   }
@@ -358,7 +369,10 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
   v.onerror=()=>{
     if(!openNow||v.currentSrc!==sourceUrl)return
     releaseFrame();pause()
-    if(joined){cache.fail(new Error('Cannot play preview codec'));return}
+    if(joined){
+      if(cache.job?.url===sourceUrl)cache.fail(new Error('Cannot play preview codec'))
+      return
+    }
     toast('Could not preview this video in the browser.')
   }
   $('run').onclick=play

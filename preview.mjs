@@ -33,7 +33,7 @@ export function previewPlan(list){
 // One canvas holds the previous image until the next accepted timestamp
 // is known. This closes every frame interval, including partial frames
 // next to a splice and skipped frames in high frame rate recordings.
-export async function paintGroup(group,sink,ctx,video,check,report){
+export async function paintGroup(group,sink,ctx,video,check,report,track){
   const {width,height}=ctx.canvas
   let cursor=0,previous=null,pending=null,tick=-1
   for await(const frame of sink.samples(group[0].from,group.at(-1).to)){
@@ -43,22 +43,39 @@ export async function paintGroup(group,sink,ctx,video,check,report){
       while(cursor<group.length&&group[cursor].to<=t)cursor++
       for(let i=cursor;i<group.length&&group[i].from<until-1e-6;i++){
         const part=group[i],first=previous!==part
-        const at=first?part.start:part.start+t-part.from
+        // An audio packet may precede the first video frame. Start the
+        // picture on the audio clock even for a very short first range.
+        const at=pending===null?group[0].start:first?part.start:part.start+t-part.from
         const slot=Math.floor((at-part.start)*30+.05)
         // Keep native 24/30 fps timestamps, even when the first frame
         // starts halfway through a camera frame. Only thin faster footage.
         const fast=frame.duration>0&&frame.duration<1/35
         if(!first&&(at-pending<.003||at>=part.end-.0001||fast&&slot<=tick))continue
         if(pending!==null)await video.add(pending,at-pending)
-        else if(part!==group[0])throw Error('No picture at a preview cut.')
+        // draw() applies the track rotation before fitting the canvas.
         frame.draw(ctx,0,0,width,height)
         previous=part;pending=at;tick=slot;cursor=i
         report(at)
       }
     }finally{frame.close()}
   }
-  if(pending===null||previous!==group.at(-1))
-    throw Error('No picture at a preview cut.')
+  if(pending===null){
+    // A tiny range at either edge can contain only AAC priming or a
+    // trailing audio packet. Never reuse an image from the previous file.
+    const start=group[0].from,stop=group.at(-1).to
+    if(!track||stop-start>.25)throw Error('No picture at a preview cut.')
+    check()
+    const frame=await sink.getSample(Math.max(start,await track.getFirstTimestamp()))
+    if(!frame)throw Error('No picture at a preview cut.')
+    try{
+      check()
+      if(frame.timestamp>stop+.25||frame.timestamp+(frame.duration||1/30)<start-.25)
+        throw Error('No picture near a preview cut.')
+      frame.draw(ctx,0,0,width,height)
+      pending=group[0].start
+    }finally{frame.close()}
+  }
+  // End precisely on the requested cut even if audio ends slightly later.
   await video.add(pending,group.at(-1).end-pending)
 }
 
@@ -79,7 +96,35 @@ export async function previewAudio(part,sink,audio,{segmentAudio,pushAudio},chec
   }
 }
 
-async function validate(blob,duration,withAudio){
+// Compact retries can reuse the 16 kHz speech samples already measured
+// from this clip. Avoid a second audio decoder and OfflineAudioContexts.
+// All indices use the clip origin, not the absolute container timestamp.
+export async function speechAudio(part,clip,audio,pushAudio,check){
+  const start=Math.round(part.start*RATE),end=Math.round(part.end*RATE)
+  const fade=Math.min(288,Math.floor((end-start)/2))
+  const origin=(part.from-clip.t0)*16000
+  const source=clip.pcm
+  for(let a=start;a<end;){
+    check()
+    const block=new Float32Array(Math.min(RATE,end-a))
+    for(let i=0;i<block.length;i++){
+      const pos=origin+(a-start+i)/3
+      const j=Math.floor(pos),u=pos-j
+      const value=(source[j]||0)*(1-u)+(source[j+1]||0)*u
+      block[i]=value*(fade?Math.min(1,(a+i-start)/fade,(end-1-a-i)/fade):1)
+    }
+    await pushAudio(audio,[block,block],a)
+    a+=block.length
+  }
+}
+
+export function previewSize(w,h,compact=false){
+  const [long,short,step]=compact?[640,352,16]:[854,480,2]
+  const k=Math.min(1,long/Math.max(w,h),short/Math.min(w,h))
+  return [w,h].map(x=>Math.max(step,Math.round(x*k/step)*step))
+}
+
+async function validate(blob,duration,withAudio,width,height){
   const saved=new MB.Input({source:new MB.BlobSource(blob),formats:[MB.MP4]})
   try{
     const tracks=[await saved.getPrimaryVideoTrack()]
@@ -88,26 +133,30 @@ async function validate(blob,duration,withAudio){
       if(!track||!(Math.abs(await track.computeDuration()-duration)<.12))
         throw Error('Preview timing did not match the cuts.')
     }
+    if(await tracks[0].getDisplayWidth()!==width||await tracks[0].getDisplayHeight()!==height)
+      throw Error('Preview dimensions did not match.')
   }finally{saved.dispose()}
 }
 
 export async function renderPreview(list,options){
-  const {signal,progress}=options
-  const check=()=>signal?.throwIfAborted()
+  const {signal,progress,compact=false}=options
+  const check=()=>{
+    if(signal?.aborted)throw signal.reason||new DOMException('Cancelled','AbortError')
+  }
   check()
   const {sources,duration}=previewPlan(list)
   if(!duration)throw Error('Nothing to preview.')
   const {width:w,height:h}=list[0]
-  const k=Math.min(1,854/Math.max(w,h),480/Math.min(w,h))
-  const [width,height]=[w,h].map(x=>Math.max(2,Math.round(x*k/2)*2))
-  const codec=await MB.getFirstEncodableVideoCodec(['avc','hevc','vp9','av1'],{width,height})
+  const [width,height]=previewSize(w,h,compact)
+  const codec=await MB.getFirstEncodableVideoCodec(compact?['avc']:['avc','hevc','vp9','av1'],{width,height})
   if(!codec)throw Error('Preview encoding unavailable.')
   const sound=list.some(c=>c.hasAudio)?await audioCodec():null
   check()
   const canvas=document.createElement('canvas')
   canvas.width=width;canvas.height=height
   const ctx=canvas.getContext('2d',{alpha:false})
-  const video=new MB.CanvasSource(canvas,{codec,bitrate:1800000,keyFrameInterval:.5})
+  if(!ctx){canvas.width=canvas.height=0;throw Error('Preview canvas unavailable.')}
+  const video=new MB.CanvasSource(canvas,{codec,bitrate:compact?900000:1800000,keyFrameInterval:compact?1/3:.5})
   const audio=sound?new MB.AudioSampleSource({codec:sound,bitrate:128000}):null
   const output=new MB.Output({format:new MB.Mp4OutputFormat({fastStart:'in-memory'}),target:new MB.BufferTarget()})
   let pct=-1
@@ -123,13 +172,18 @@ export async function renderPreview(list,options){
       check()
       const input=new MB.Input({source:new MB.BlobSource(clip.file),formats:MB.ALL_FORMATS})
       try{
-        const frames=new MB.VideoSampleSink(await input.getPrimaryVideoTrack())
-        const track=audio&&clip.hasAudio?await input.getPrimaryAudioTrack():null
+        const picture=await input.getPrimaryVideoTrack()
+        const frames=new MB.VideoSampleSink(picture)
+        const reuse=compact&&clip.hasAudio&&clip.pcm?.length
+        const track=audio&&clip.hasAudio&&!reuse?await input.getPrimaryAudioTrack():null
         const buffers=track?new MB.AudioBufferSink(track):null
         for(const group of groups){
           check()
-          await paintGroup(group,frames,ctx,video,check,report)
-          if(audio)for(const part of group)await previewAudio(part,buffers,audio,options,check)
+          await paintGroup(group,frames,ctx,video,check,report,picture)
+          if(audio)for(const part of group){
+            if(reuse)await speechAudio(part,clip,audio,options.pushAudio,check)
+            else await previewAudio(part,buffers,audio,options,check)
+          }
         }
       }finally{input.dispose()}
     }
@@ -137,7 +191,7 @@ export async function renderPreview(list,options){
     await output.finalize()
     check()
     const blob=new Blob([output.target.buffer],{type:'video/mp4'})
-    await validate(blob,duration,!!audio)
+    await validate(blob,duration,!!audio,width,height)
     check()
     progress?.(1)
     return blob

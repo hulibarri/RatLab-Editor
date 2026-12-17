@@ -1,3 +1,4 @@
+import './startup.mjs?v=1.6.1'
 import {normalize,revise,painter,loadFonts,timeline} from './captions.mjs?v=1.5'
 import {placement} from './placement.mjs?v=1.3'
 import {project} from './manual.mjs?v=1.5'
@@ -128,8 +129,8 @@ export function captions({history,clips,settings,refresh,renderTotals,openSheet,
   let lastDraft,gesture='',typed=0
   function syncDraft(){
     lastDraft=readDraft()
-    $('undoWords').disabled=!prior.length
-    $('redoWords').disabled=!later.length
+    if($('undoWords'))$('undoWords').disabled=!prior.length
+    if($('redoWords'))$('redoWords').disabled=!later.length
     const v=+delay.value
     $('delayText').textContent=v?Math.abs(v)+' ms '+(v>0?'later':'earlier'):'As spoken'
   }
@@ -152,8 +153,8 @@ export function captions({history,clips,settings,refresh,renderTotals,openSheet,
     delay.value=state.delay
     syncDraft()
   }
-  $('undoWords').onclick=()=>draftStep(prior,later)
-  $('redoWords').onclick=()=>draftStep(later,prior)
+  if($('undoWords'))$('undoWords').onclick=()=>draftStep(prior,later)
+  if($('redoWords'))$('redoWords').onclick=()=>draftStep(later,prior)
   for(const field of [transcript,delay]){
     field.oninput=reviseDraft
     field.onchange=field.onblur=()=>{gesture=''}
@@ -179,12 +180,12 @@ export function captions({history,clips,settings,refresh,renderTotals,openSheet,
     openSheet('wordsSheet')
   }
   $('retryWords').onclick=()=>{
-    history.record()
+    history?.record()
     edit.issue=null;edit.omit=false;edit.bypass=false;edit.spoken=null;edit.manual=false
     closeSheet('wordsSheet');run()
   }
   $('skipWords').onclick=()=>{
-    history.record()
+    history?.record()
     if(edit.baked&&!edit.overprint){edit.overprint=true;edit.omit=false}
     else {edit.omit=!edit.omit;edit.bypass=edit.omit&&!edit.words?.length}
     closeSheet('wordsSheet');refresh();run()
@@ -192,7 +193,7 @@ export function captions({history,clips,settings,refresh,renderTotals,openSheet,
   $('applyWords').onclick=()=>{
     const next=revise(edit.original||[],$('transcript').value,edit)
     if(!next.length){toast('Enter the words or skip captions for this clip.');return}
-    history.record()
+    history?.record()
     edit.manual=!edit.original?.length;edit.bypass=false;edit.words=next;edit.delay=+$('delay').value;edit.omit=false;edit.issue=null
     closeSheet('wordsSheet');refresh();run()
   }
@@ -200,7 +201,7 @@ export function captions({history,clips,settings,refresh,renderTotals,openSheet,
     $('ccHint').textContent=enabled()?'One word at a time, just below your chin':'No new captions on this export'
   }
   toggle.onchange=()=>{
-    history.record()
+    history?.record()
     settings.captions=enabled()
     sync();refresh();run()
   }

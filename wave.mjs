@@ -1,3 +1,4 @@
+import './startup.mjs?v=1.6.1'
 // All times are on the joined, retained timeline. Magnification only changes
 // the visible window, never the underlying video, time or selection.
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))

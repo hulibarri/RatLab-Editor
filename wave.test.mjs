@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {refreshLegacyShell} from './startup.mjs'
 import {waveform,windowAt} from './wave.mjs'
 
 assert.deepEqual(windowAt(40,4,20,.5),{zoom:4,max:80,span:10,left:15})
@@ -122,3 +123,24 @@ tap(88);near(11)
 wave.destroy()
 assert(box.removed)
 console.log('Waveform zoom, gestures, markers, cut notches, playback, wheel and keyboard passed')
+
+const parts={clips:{childElementCount:0},headline:{value:''},fileInput:{files:[]}}
+let destinations=[]
+const doc={readyState:'interactive',getElementById:id=>parts[id],querySelector:()=>({textContent:'1.5'})}
+const loc={href:'https://example.org/editor/?v=1.5.0',replace:url=>destinations.push(url)}
+assert.ok(refreshLegacyShell(doc,loc))
+assert.equal(destinations[0],'https://example.org/editor/?v=1.6.1')
+parts.clips.childElementCount=1
+assert.ok(!refreshLegacyShell(doc,loc))
+parts.clips.childElementCount=0
+parts.fileInput.files=[{}]
+assert.ok(!refreshLegacyShell(doc,loc))
+parts.fileInput.files=[]
+parts.headline.value='My title'
+assert.ok(!refreshLegacyShell(doc,loc))
+parts.headline.value=''
+assert.ok(!refreshLegacyShell(doc,{...loc,href:destinations[0]}))
+doc.readyState='complete'
+assert.ok(!refreshLegacyShell(doc,loc))
+assert.equal(destinations.length,1)
+console.log('Stale empty editor upgrades once and never replaces a loaded project or draft.')

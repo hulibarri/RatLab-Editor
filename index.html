@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="RL Editor">
-<link rel="manifest" href="manifest.webmanifest?v=1.6">
+<link rel="manifest" href="manifest.webmanifest?v=1.6.1">
 <link rel="icon" href="favicon-32.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1.3">
 <style>
@@ -135,14 +135,14 @@
   [hidden] { display: none !important; }
 </style>
 <link rel="stylesheet" href="editor.css?v=1.5">
-<link rel="stylesheet" href="studio.css?v=1.6">
+<link rel="stylesheet" href="studio.css?v=1.6.1">
 </head>
 <body>
 <div class="wrap">
   <header>
     <div class="brand">
       <img src="wordmark.webp" alt="RatLab">
-      <h1>Editor</h1><span class="build">1.6</span>
+      <h1>Editor</h1><span class="build">1.6.1</span>
     </div>
     <div class="headActions">
       <button class="icon-btn" id="undoProject" aria-label="Undo" title="Undo" disabled><svg viewBox="0 0 24 24"><path d="M8 4 3 9l5 5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
@@ -398,15 +398,20 @@
 <script type="module">
 import * as MB from './lib/mediabunny.min.mjs?v=1.66.5';
 
-import {autoSegments,captions} from './editor.mjs?v=1.6';
+import {autoSegments,captions} from './editor.mjs?v=1.6.1';
 import {detectFaces} from './face.mjs?v=1.4';
 import {applyCuts} from './cuts.mjs?v=1.5';
 import {verifyCaptions} from './verify.mjs?v=1.3';
-import {studio} from './studio.mjs?v=1.6';
-import {audioCodec,renderPreview} from './preview.mjs?v=1.6';
-import {projectHistory} from './history.mjs?v=1.6';
-const VERSION = '1.6';
+import {studio} from './studio.mjs?v=1.6.1';
+import {audioCodec,renderPreview} from './preview.mjs?v=1.6.1';
+import {projectHistory} from './history.mjs?v=1.6.1';
+const VERSION = '1.6.1';
 const NEWS = {
+  '1.6.1': [
+    'Look for Joined preview above the waveform. One video plays across all the white lines, even with Captions open.',
+    'If your phone cannot play the first preview, it tries a smaller copy automatically. The final MP4 still uses your originals.',
+    'Pinch the waveform to zoom in. Swipe to pan and tap Fit to show the whole timeline.',
+  ],
   '1.6': [
     'Pinch or use + to expand the timeline. Swipe to pan, drag the playhead to scrub and tap Fit to see the whole video.',
     'Cuts play as one continuous preview prepared on your device. Your export still uses the original clips.',
@@ -1111,9 +1116,12 @@ $('updateBtn').onclick = async () => {
     const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
     const j = await r.json();
     if (j.version && j.version !== VERSION) {
+      if(clips.length||history.canUndo()||history.canRedo()||$('headline').value||resultUrl){
+        toast('Save your MP4 first. Open the editor in a new tab for the update.');
+        return;
+      }
       b.textContent = 'Updating…';
-      
-      location.replace(location.pathname + '?v=' + Date.now());
+      location.replace(location.pathname + '?v=' + encodeURIComponent(j.version));
       return;
     }
     toast(`You're on the latest version (${VERSION})`);

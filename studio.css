@@ -111,3 +111,8 @@
 .wordHistory{display:flex;justify-content:flex-end;gap:6px;margin:4px 0}
 .wordHistory .btn,#clearHeadline{min-height:36px}
 #clearHeadline{margin-top:5px}
+
+#waveHint[data-state=joined]{font-size:11px}
+#waveHint strong{display:block;color:var(--text);font-size:12px;font-weight:650;line-height:1.4}
+#waveHint strong:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:2px;background:#32e79e}
+@media(max-width:355px){#waveHint strong{font-size:11px}.headActions{gap:0}header .brand{gap:6px}}
