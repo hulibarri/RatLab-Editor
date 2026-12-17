@@ -116,3 +116,11 @@
 #waveHint strong{display:block;color:var(--text);font-size:12px;font-weight:650;line-height:1.4}
 #waveHint strong:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:2px;background:#32e79e}
 @media(max-width:355px){#waveHint strong{font-size:11px}.headActions{gap:0}header .brand{gap:6px}}
+
+/* The whole button toggles its mark. The flag above remains draggable. */
+.marks button[aria-pressed=true]{background:#42181a;color:var(--text)}
+.marks .on:after{content:"×";font-size:15px;color:#ff918a;line-height:1}
+.marks .on{gap:4px;touch-action:manipulation}
+.marks button{touch-action:manipulation}
+@media(max-width:365px){.marks .on:after{font-size:12px}.marks .on{gap:2px}}
+@media(max-width:335px){.marks .on:after{display:none}}

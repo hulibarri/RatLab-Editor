@@ -1,6 +1,6 @@
 import {project,addRange,removeItem,split,zoomAt} from './manual.mjs?v=1.5'
 import {styles,fonts,loadTitleFonts,drawTitle} from './titles.mjs?v=1.5'
-import {waveform} from './wave.mjs?v=1.6.1'
+import {waveform} from './wave.mjs?v=1.6.2'
 import {playbackCache} from './playback.mjs?v=1.6.1'
 
 const $=id=>document.getElementById(id)
@@ -49,20 +49,35 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     if(!openNow||v.currentSrc!==sourceUrl||v.readyState<2||v.seeking)return
     releaseFrame()
   }
-  v.onloadeddata=v.onseeked=v.onplaying=v.oncanplay=reveal
+  // The native decoder can take longer than one touch event to seek.
+  // Keep the latest target instead of restarting it for every pixel.
+  let pendingScrub=null
+  function finishScrub(){
+    const pending=pendingScrub
+    pendingScrub=null
+    if(pending&&openNow&&sourceUrl===pending.url&&Math.abs(v.currentTime-pending.target)>.0005)
+      v.currentTime=pending.target
+  }
+  v.onseeked=()=>{finishScrub();reveal()}
+  v.onloadeddata=v.onplaying=v.oncanplay=reveal
   let list,model,tracks,aspect,part,activeClip,playing=false,openNow=false
   let time=0,a=null,b=null,draft=null,mode='',drag=null,hits={},raf=0,stopAt=0
   const pair=()=>a!==null&&b!==null
-  const active=t=>draft&&pair()&&t>=a-1e-7&&t<b-1e-7
+  // A missing mark stays visibly unset. Tools preview from the beginning
+  // or to the end in that case. A destructive trim always needs both.
+  const startTime=()=>a??0
+  const endTime=()=>b??model.duration
+  const span=()=>endTime()-startTime()
+  const active=t=>draft&&t>=startTime()-1e-7&&t<endTime()-1e-7
   // A draft is visible on the canvas without mutating the saved instructions.
   const view={
-    zoom:t=>active(t)&&draft.kind==='zoom'?zoomAt(draft,(t-a)/(b-a)):model.zoom(t,draft?.id),
+    zoom:t=>active(t)&&draft.kind==='zoom'?zoomAt(draft,(t-startTime())/span()):model.zoom(t,draft?.id),
     caption:t=>active(t)&&draft.kind==='caption'?draft:model.caption(t,draft?.id),
     titles(t){
       const visible=model.titles(t,draft?.id)
       if(active(t)&&draft.kind==='text'){
-        visible.push({...draft,text:draft.text||'Your text',duration:b-a,
-          progress:playing?(t-a)/(b-a):.5})
+        visible.push({...draft,text:draft.text||'Your text',duration:span(),
+          progress:playing?(t-startTime())/span():.5})
       }
       return visible
     }
@@ -80,7 +95,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     const hint=$('waveHint')
     $('run').disabled=!!job?.busy
     const preparingText=job?.compact?'Trying smaller preview':'Preparing preview'
-    const tip=magnification>1?'Swipe to pan':'Pinch to zoom'
+    const tip=job?.url?'Hold to scrub':magnification>1?'Hold to scrub · Swipe to pan':'Hold to scrub · Pinch to zoom'
     hint.dataset.state=job?.busy?'busy':job?.error?'error':job?.url?'joined':''
     hint.textContent=job?.busy?preparingText+' '+job.progress+'%':job?.error?'Original playback · cuts may pause':tip
     if(job?.url){
@@ -100,7 +115,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
       status(job)
     }finally{preparing=false}
   }
-  const wave=waveform($('wave'),{seek,mark,onZoom(scale,limit){
+  const wave=waveform($('wave'),{seek:t=>seek(t,true),mark,unmark,onZoom(scale,limit){
     magnification=scale
     $('detailValue').value=Number(scale.toFixed(scale<10?1:0))+'×'
     $('fitWave').disabled=$('lessDetail').disabled=scale<=1
@@ -221,6 +236,8 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     $('finishEdit').focus({preventScroll:true})
   }
   function close(){
+    wave.cancelGesture()
+    pendingScrub=null
     pause()
     endTool()
     openNow=false;drag=null;activeClip=null;part=null;sourceUrl=null;joined=false
@@ -262,10 +279,10 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
   }
   function frameTime(t){
     // B is exclusive. Show the last selected frame at that boundary.
-    const end=pair()&&Math.abs(t-b)<.0001&&!playing?b:model.duration
+    const end=(draft||pair())&&b!==null&&Math.abs(t-b)<.0001&&!playing?b:model.duration
     return Math.max(0,Math.min(t,end-.0002))
   }
-  function position(t,force){
+  function position(t,force,scrubbing=false){
     const target=clamp(t,0,model.duration)
     const next=model.at(frameTime(target))
     const preview=cache.job?.url
@@ -277,6 +294,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     activeClip=part.clip
     joined=!!preview
     if(url!==sourceUrl){
+      pendingScrub=null
       sourceUrl=url;v.src=url
       force=true
     }
@@ -285,7 +303,14 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
       $('matte').style.width=track.kx*100+'%'
       $('matte').style.height=track.ky*100+'%'
     }
-    if(force)v.currentTime=videoTime()
+    if(force){
+      if(scrubbing&&v.seeking&&v.currentSrc===sourceUrl){
+        pendingScrub={url:sourceUrl,target:videoTime()}
+      }else{
+        pendingScrub=null
+        v.currentTime=videoTime()
+      }
+    }
     if(document.activeElement!==timeField)timeField.value=sec(time)
     wave.update(model,time,a,b,playing);draw()
   }
@@ -293,9 +318,9 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     return joined?Math.max(0,Math.min(frameTime(time),model.duration-.001)):
       Math.max(part.from,Math.min(part.source,part.to-.001))
   }
-  function seek(t){
+  function seek(t,scrubbing=false){
     pause()
-    position(t,true)
+    position(t,true,scrubbing)
   }
   function playerIcon(){
     $('run').setAttribute('aria-label',playing?'Pause':'Play')
@@ -355,10 +380,10 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
   function play(){
     if(cache.job?.busy){toast('Preparing smooth playback. You can still scrub and edit.');return}
     if(playing){pause();draw();return}
-    const selected=pair()&&!!draft
-    stopAt=selected?b:model.duration
-    if(selected&&(time<a||time>=b-.04))seek(a)
-    if(time>=stopAt-.01)seek(selected?a:0)
+    stopAt=draft?endTime():model.duration
+    if(draft&&(time<startTime()||time>=stopAt-.04))seek(startTime())
+    if(time>=stopAt-.01)seek(draft?startTime():0)
+    finishScrub()
     playing=true;playerIcon();resume()
     raf=requestAnimationFrame(tick)
   }
@@ -404,40 +429,50 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     controls()
     if(draft)updateProps()
   }
-  function clear(){
+  function unmark(side){
+    const clearA=side!=='b',clearB=side!=='a'
+    if(!(clearA&&a!==null||clearB&&b!==null))return
     rememberSelection()
-    a=b=null;seek(time);controls()
+    if(clearA)a=null
+    if(clearB)b=null
+    seek(time)
+    controls()
+    if(draft)updateProps()
   }
-  $('markA').onclick=()=>{
-    rememberSelection()
-    if(!mode&&b!==null&&time>=b-.001)b=null
-    mark('a',time,false)
+  function toggleMark(side){
+    const left=side==='a'
+    if((left?a:b)!==null)return unmark(side)
+    // Placing a new flag on the wrong side must never erase its partner.
+    if(left&&b!==null&&time>=b)return toast('Move before B to set A.')
+    if(!left&&a!==null&&time<=a)return toast('Move after A to set B.')
+    mark(side,time)
   }
-  $('markB').onclick=()=>{
-    rememberSelection()
-    if(!mode&&a!==null&&time<=a+.001)a=null
-    mark('b',time,false)
-  }
-  $('clearMarks').onclick=clear
+  $('markA').onclick=()=>toggleMark('a')
+  $('markB').onclick=()=>toggleMark('b')
+  $('clearMarks').onclick=()=>unmark('both')
   $('undo').onclick=()=>step(true)
   $('redo').onclick=()=>step(false)
   function controls(){
     const selected=pair()
     for(const [id,t,name] of [['markA',a,'Start'],['markB',b,'End']]){
-      $(id).classList.toggle('on',t!==null)
-      $(id).querySelector('span').textContent=t===null?name:sec(t)
+      const btn=$(id),letter=id.slice(-1)
+      btn.classList.toggle('on',t!==null)
+      pressed(btn,t!==null)
+      btn.querySelector('span').textContent=t===null?name:sec(t)
+      btn.setAttribute('aria-label',t===null?letter+' '+name:'Clear '+letter+' at '+sec(t)+' seconds')
+      btn.title=t===null?'Set '+letter:'Clear '+letter
     }
     updateHistory()
-    $('clearMarks').disabled=!!mode||(a===null&&b===null)
+    $('clearMarks').disabled=a===null&&b===null
     $('splitHere').disabled=!!mode
     $('trimOut').disabled=!selected||model.duration-(b-a)<.05
     $('captionTool').disabled=!tracks.some(t=>t.words.length)
     $('showLayers').hidden=!model.items.length
     $('showLayers').textContent='Edits ('+model.items.length+')'
-    $('instructions').textContent=selected?sec(b-a)+'s selected. Drag A or B to adjust.':
-      a!==null?'Move to the end of your selection and tap B.':
-      b!==null?'Move to the start of your selection and tap A.':
-      'Move the playhead and tap A, then B. Drag a green word to move captions.'
+    $('instructions').textContent=selected?sec(b-a)+'s selected. Tap a flag to clear it or drag to move it.':
+      a!==null?'Tap B to set the end. Tap A again to clear it.':
+      b!==null?'Tap A to set the start. Tap B again to clear it.':
+      'Hold the waveform and slide to scrub. Tap A and B to select a section.'
     const row=$('sections')
     row.hidden=model.boundaries.length<=2
     if(!row.hidden){
@@ -497,18 +532,22 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
   }
   function updateProps(){
     if(!draft)return
+    const scope=startTime()===0&&endTime()===model.duration?'the whole video':
+      a===null?'the beginning to '+sec(b)+'s':b===null?sec(a)+'s to the end':sec(a)+'s to '+sec(b)+'s'
     if(mode==='zoom'){
+      $('zoomFields').querySelector('p').textContent='Zoom covers '+scope+'. Drag the picture to frame your shot.'
       $('amount').value=draft.scale
       $('amountValue').textContent=draft.scale.toFixed(2)+'×'
       pressed($('fixedZoom'),!draft.ramp);pressed($('slowZoom'),!!draft.ramp)
     }
     if(mode==='caption'){
       pressed($('autoPos'),!!draft.auto);pressed($('customPos'),!draft.auto)
-      const scope=a===0&&b===model.duration?'the whole video':sec(a)+'s to '+sec(b)+'s'
-      $('captionHelp').textContent=draft.auto?'Captions follow your chin for '+scope+'. Drag a word to move it.':
-        'Drag a green word or tap the picture to position captions for '+scope+'.'
+      const instruction=a!==null&&b===null?'Tap B to set the end.':a===null&&b!==null?'Tap A to set the start.':
+        draft.auto?'Drag a word to move it.':'Drag a word to adjust it.'
+      $('captionHelp').textContent=(draft.auto?'Follow chin':'Fixed position')+' · '+scope+'. '+instruction
     }
     if(mode==='text'){
+      $('textFields').querySelector('p').textContent='Text covers '+scope+'. Drag the text to move it.'
       $('textFont').value=draft.font
       $('textSize').value=draft.size
       $('applyEdit').disabled=!draft.text.trim()
@@ -543,15 +582,13 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     remember()
     if(existing){
       a=existing.start;b=existing.end
-    }else if(!pair()){
-      if(a!==null)b=model.duration
-      else if(b!==null)a=0
-      else if(kind==='caption'){a=0;b=model.duration}
-      else if(kind==='text'){
+    }else if(a===null&&b===null&&kind!=='caption'){
+      if(kind==='text'){
         a=time>=model.duration-.1?Math.max(0,model.duration-2.5):time
         b=Math.min(a+2.5,model.duration)
       }else [a,b]=section()
     }
+    const start=startTime(),end=endTime()
     const p=hits.caption||{x:.5,y:.43}
     const defaults={
       zoom:{ramp:false,x:.5,y:.35,scale:1.35},
@@ -560,7 +597,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     }
     if(!existing&&kind==='caption'){
       const current=model.caption(frameTime(time))
-      if(current&&Math.abs(a-current.start)<.001&&Math.abs(b-current.end)<.001)existing=current
+      if(current&&Math.abs(start-current.start)<.001&&Math.abs(end-current.end)<.001)existing=current
     }
     draft={kind,...defaults[kind],...existing}
     $('applyEdit').disabled=false
@@ -570,12 +607,12 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     else panel(kind)
     let target=time
     if(!keepFrame){
-      if(kind==='zoom')target=draft.ramp?b:a+(b-a)*.5
-      if(kind==='text')target=a+(b-a)*.5
-      if(kind==='caption'&&(time<a||time>b||!hits.caption)){
+      if(kind==='zoom')target=draft.ramp?end:(start+end)/2
+      if(kind==='text')target=(start+end)/2
+      if(kind==='caption'&&(time<start||time>end||!hits.caption)){
         const cue=tracks.flatMap(t=>t.words.map(w=>[t.offset+w.start,t.offset+w.end]))
-          .find(([s,e])=>e>a&&s<b)
-        target=cue?(Math.max(cue[0],a)+Math.min(cue[1],b))/2:a
+          .find(([s,e])=>e>start&&s<end)
+        target=cue?(Math.max(cue[0],start)+Math.min(cue[1],end))/2:start
       }
     }
     if(kind==='text'){
@@ -594,7 +631,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
       return false
     }
     // Add first, so a bad range cannot destroy the previous layer.
-    const id=addRange(model,a,b,draft)
+    const id=addRange(model,startTime(),endTime(),draft)
     if(!id){
       toast('Choose a longer section.')
       return false
@@ -640,7 +677,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
   }
   $('amount').oninput=e=>{
     remember(draftState(),'amount')
-    if(!playing&&(!active(frameTime(time))||draft.ramp&&time<a+.01))seek(b)
+    if(!playing&&(!active(frameTime(time))||draft.ramp&&time<startTime()+.01))seek(endTime())
     draft.scale=Number(e.target.value);updateProps()
   }
   function change(props,target){
@@ -649,8 +686,8 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     if(target!=null)seek(target)
     updateProps()
   }
-  $('slowZoom').onclick=()=>change({ramp:true},b)
-  $('fixedZoom').onclick=()=>change({ramp:false},(a+b)/2)
+  $('slowZoom').onclick=()=>change({ramp:true},endTime())
+  $('fixedZoom').onclick=()=>change({ramp:false},(startTime()+endTime())/2)
   $('titleWords').oninput=e=>{
     remember(draftState(),'words')
     draft.text=e.target.value;updateProps()
@@ -706,8 +743,8 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
       if(!kind){play();return}
       // A drag outside the highlighted range is ambiguous. Bring the
       // selection back into view before allowing a placement change.
-      if(kind==='caption'&&pair()&&(time<a-.001||time>b+.001)){
-        seek((a+b)/2);toast('Clear A and B or mark a new section to move other captions.')
+      if(kind==='caption'&&(time<startTime()-.001||time>endTime()+.001)){
+        seek((startTime()+endTime())/2);toast('Clear A and B or mark a new section to move other captions.')
         return
       }
     }else if(mode==='text')box=hits.titles?.at(-1)
@@ -718,7 +755,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
       if(item)item=model.items.find(i=>i.id===item.id&&i.start<=time+.001&&i.end>=time-.001)
       edit(kind,item,true)
     }
-    if(!active(frameTime(time)))seek(kind==='zoom'?b:(a+b)/2)
+    if(!active(frameTime(time)))seek(kind==='zoom'?endTime():(startTime()+endTime())/2)
     const on=hit(box,x,y,r)
     const base=kind==='zoom'?draft:on?box:{x,y}
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:base.x,top:base.y,w:r.width,h:r.height,

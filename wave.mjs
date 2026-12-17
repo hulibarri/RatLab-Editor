@@ -1,4 +1,4 @@
-import './startup.mjs?v=1.6.1'
+import './startup.mjs?v=1.6.2'
 // All times are on the joined, retained timeline. Magnification only changes
 // the visible window, never the underlying video, time or selection.
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
@@ -44,9 +44,11 @@ export function windowAt(duration,scale,anchor,fraction){
   return {zoom,max,span,left:clamp(anchor-span*fraction,0,duration-span)}
 }
 
-export function waveform(root,{seek,mark,onZoom=()=>{}}){
+export function waveform(root,{seek,mark,unmark,onZoom=()=>{}}){
   const box=document.createElement('div')
   box.style.cssText='width:100%;height:76px;position:relative;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden;border-radius:11px;background:#0b0a08'
+  box.style.webkitTouchCallout='none'
+  box.oncontextmenu=box.onselectstart=e=>e.preventDefault()
   const c=document.createElement('canvas'),ctx=c.getContext('2d')
   c.setAttribute('aria-hidden','true')
   c.style.cssText='display:block;width:100%;height:100%;touch-action:none;cursor:crosshair'
@@ -54,6 +56,7 @@ export function waveform(root,{seek,mark,onZoom=()=>{}}){
   root.append(box)
   let project,d=0,w=0,h=H,ratio=1,peaks,bars,notches,values={},handles=[],drag=null,focus=null
   let view=windowAt(0,1,0,0),playing=false
+  let holdTimer=null,edgeFrame=null
   const fingers=new Map()
   const length=()=>w-inset*2
   const x=t=>inset+(t-view.left)/view.span*length()
@@ -243,6 +246,7 @@ export function waveform(root,{seek,mark,onZoom=()=>{}}){
     project=next;d=next.duration;playing=running
     values={seek:time,a,b}
     if(changed){
+      cancelGesture()
       peaks=levels(project);bars=null
       setView(view.zoom,view.left,0)
     }
@@ -272,9 +276,58 @@ export function waveform(root,{seek,mark,onZoom=()=>{}}){
     const nearest=handles.reduce((a,h)=>!a||Math.abs(px-h.cx)<Math.abs(px-a.cx)?h:a,null)
     if(nearest&&Math.abs(px-nearest.cx)<=22)return nearest
   }
+  // Keep the generous drag target, but only remove a marker on its red
+  // label. The 28 by 20 rounded rectangle has a 6 px corner radius.
+  function onLabel(handle,px,py){
+    if(!handle)return false
+    const dx=Math.max(0,Math.abs(px-handle.cx)-8)
+    const dy=Math.max(0,Math.abs(py-12)-4)
+    return dx*dx+dy*dy<=36
+  }
+  function onTip(px,py){
+    if(py<19||py>29)return false
+    const f=(py-19)/10
+    return handles.some(({cx,pos})=>Math.abs(px-(cx+(pos-cx)*f))<=6*(1-f))
+  }
   function pinch(){
     const [[x1,y1],[x2,y2]]=fingers.values()
     return {mid:(x1+x2)/2,distance:Math.max(10,Math.hypot(x2-x1,y2-y1))}
+  }
+  function stopHold(){
+    if(holdTimer!==null)clearTimeout(holdTimer)
+    if(edgeFrame!==null)cancelAnimationFrame(edgeFrame)
+    holdTimer=edgeFrame=null
+  }
+  function cancelGesture(){
+    stopHold()
+    fingers.clear()
+    drag=null
+  }
+  // Let a held finger scrub beyond the zoomed window. Ease the speed
+  // down to zero toward the middle and stop at either end of the video.
+  function edgeSpeed(px){
+    if(view.zoom<=1)return 0
+    const zone=Math.min(28,length()/6)
+    const v=clamp((px-(w-inset-zone))/zone,0,1)-clamp(((inset+zone)-px)/zone,0,1)
+    if(v<0&&view.left<=0||v>0&&view.left>=d-view.span)return 0
+    return v*.65*view.span
+  }
+  function scrollHeld(now){
+    edgeFrame=null
+    if(drag?.key!=='held')return
+    const speed=edgeSpeed(drag.px)
+    if(!speed)return
+    const seconds=clamp(now-drag.last,0,50)/1000
+    setView(view.zoom,view.left+seconds*speed,0)
+    scrub(drag.px,now)
+  }
+  function scrub(px,now){
+    drag.px=px
+    if(edgeSpeed(px)&&edgeFrame===null){
+      drag.last=now??performance.now()
+      edgeFrame=requestAnimationFrame(scrollHeld)
+    }
+    send('seek',timeAt(px))
   }
   c.onpointerdown=e=>{
     if(!d||!w||e.button!==0||fingers.size>=2)return
@@ -283,6 +336,7 @@ export function waveform(root,{seek,mark,onZoom=()=>{}}){
     fingers.set(e.pointerId,[px,py])
     c.setPointerCapture(e.pointerId)
     if(fingers.size===2){
+      stopHold()
       const {mid,distance}=pinch()
       drag={key:'pinch',anchor:timeAt(mid),distance,zoom:view.zoom}
       return
@@ -292,10 +346,23 @@ export function waveform(root,{seek,mark,onZoom=()=>{}}){
     const near=cursor>=inset&&cursor<=w-inset&&Math.abs(px-cursor)<17
     const key=handle?.k??(thumb?'rail':view.zoom>1&&!near?'pan':'seek')
     const offset=handle?handle.pos-px:near&&view.zoom>1?cursor-px:0
-    drag={key,px,left:view.left,offset,moved:false}
+    drag={key,px,py,left:view.left,offset,moved:false,slop:e.pointerType==='touch'?7:3,label:onLabel(handle,px,py)}
     if(thumb){
       const {pos,size}=rail()
       drag.offset=px>=pos&&px<=pos+size?px-pos:size/2
+    }else if(!drag.label&&!onTip(px,py)){
+      holdTimer=setTimeout(()=>{
+        holdTimer=null
+        if(!drag||drag.moved||fingers.size!==1)return
+        // Switch from panning to direct seeking, including a press
+        // near the playhead. The new playhead tracks the finger exactly.
+        drag.key='held'
+        drag.moved=true
+        // A stationary press near the edge stays at the chosen frame.
+        // Only a subsequent slide should start scrolling the zoomed view.
+        drag.px=fingers.get(e.pointerId)[0]
+        send('seek',timeAt(drag.px))
+      },230)
     }
     // Delay taps until release, so the first finger of a pinch never seeks.
     paint()
@@ -321,7 +388,12 @@ export function waveform(root,{seek,mark,onZoom=()=>{}}){
       setView(drag.zoom*distance/drag.distance,drag.anchor,fraction(mid))
       resize();paint();return
     }
-    if(!drag.moved&&Math.abs(px-drag.px)<3)return
+    if(drag.key==='held'){scrub(px);return}
+    if(Math.hypot(px-drag.px,py-drag.py)>=drag.slop){
+      stopHold()
+      drag.label=false
+    }
+    if(!drag.moved&&Math.abs(px-drag.px)<drag.slop)return
     const first=!drag.moved
     drag.moved=true
     if(drag.key==='pan'){
@@ -334,9 +406,15 @@ export function waveform(root,{seek,mark,onZoom=()=>{}}){
   }
   c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{
     if(!fingers.delete(e.pointerId)||fingers.size)return
+    stopHold()
     if(drag&&!drag.moved&&e.type==='pointerup'){
       if(drag.key==='seek'||drag.key==='pan')send('seek',timeAt(drag.px))
       if(drag.key==='rail')moveRail(drag.px)
+      if(drag.label){
+        const [px,py]=point(e)
+        const handle=handles.find(h=>h.k===drag.key)
+        if(Math.hypot(px-drag.px,py-drag.py)<drag.slop&&onLabel(handle,px,py))unmark?.(drag.key)
+      }
     }
     drag=null;paint()
   }
@@ -354,5 +432,5 @@ export function waveform(root,{seek,mark,onZoom=()=>{}}){
       setView(view.zoom,view.left+delta*view.span/length(),0);paint()
     }
   },{passive:false})
-  return {update,zoomBy,fit,destroy(){observer.disconnect();box.remove()}}
+  return {update,zoomBy,fit,cancelGesture,destroy(){cancelGesture();observer.disconnect();box.remove()}}
 }

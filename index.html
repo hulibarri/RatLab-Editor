@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="RL Editor">
-<link rel="manifest" href="manifest.webmanifest?v=1.6.1">
+<link rel="manifest" href="manifest.webmanifest?v=1.6.2">
 <link rel="icon" href="favicon-32.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1.3">
 <style>
@@ -135,14 +135,14 @@
   [hidden] { display: none !important; }
 </style>
 <link rel="stylesheet" href="editor.css?v=1.5">
-<link rel="stylesheet" href="studio.css?v=1.6.1">
+<link rel="stylesheet" href="studio.css?v=1.6.2">
 </head>
 <body>
 <div class="wrap">
   <header>
     <div class="brand">
       <img src="wordmark.webp" alt="RatLab">
-      <h1>Editor</h1><span class="build">1.6.1</span>
+      <h1>Editor</h1><span class="build">1.6.2</span>
     </div>
     <div class="headActions">
       <button class="icon-btn" id="undoProject" aria-label="Undo" title="Undo" disabled><svg viewBox="0 0 24 24"><path d="M8 4 3 9l5 5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
@@ -287,8 +287,8 @@
     <div id="wave"></div>
   </div>
   <div class="marks">
-    <button id="markA"><b>A</b><span>Start</span></button>
-    <button id="markB"><b>B</b><span>End</span></button>
+    <button id="markA" aria-pressed="false"><b>A</b><span>Start</span></button>
+    <button id="markB" aria-pressed="false"><b>B</b><span>End</span></button>
     <button id="clearMarks">Clear</button>
     <button id="splitHere"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 12 12M8 16 20 4"/></svg>Split</button>
   </div>
@@ -398,15 +398,19 @@
 <script type="module">
 import * as MB from './lib/mediabunny.min.mjs?v=1.66.5';
 
-import {autoSegments,captions} from './editor.mjs?v=1.6.1';
+import {autoSegments,captions} from './editor.mjs?v=1.6.2';
 import {detectFaces} from './face.mjs?v=1.4';
 import {applyCuts} from './cuts.mjs?v=1.5';
 import {verifyCaptions} from './verify.mjs?v=1.3';
-import {studio} from './studio.mjs?v=1.6.1';
-import {audioCodec,renderPreview} from './preview.mjs?v=1.6.1';
-import {projectHistory} from './history.mjs?v=1.6.1';
-const VERSION = '1.6.1';
+import {studio} from './studio.mjs?v=1.6.2';
+import {audioCodec,renderPreview} from './preview.mjs?v=1.6.2';
+import {projectHistory} from './history.mjs?v=1.6.2';
+const VERSION = '1.6.2';
 const NEWS = {
+  '1.6.2': [
+    'Tap A or B again to clear just that marker. Tap its red flag to do the same, or drag it to move it.',
+    'Hold the waveform to jump there, then slide your finger to scrub. A quick swipe still pans when zoomed in.',
+  ],
   '1.6.1': [
     'Look for Joined preview above the waveform. One video plays across all the white lines, even with Captions open.',
     'If your phone cannot play the first preview, it tries a smaller copy automatically. The final MP4 still uses your originals.',

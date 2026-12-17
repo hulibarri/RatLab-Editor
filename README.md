@@ -1,6 +1,6 @@
 # RatLab Editor
 
-[Open RatLab Editor](https://hulibarri.github.io/RatLab-Editor/?v=1.6.1)
+[Open RatLab Editor](https://hulibarri.github.io/RatLab-Editor/?v=1.6.2)
 
 Add one or more original videos. Check names and numbers with **Edit words**, then tap **Edit video**. Tap **Done** to return to the clips and **Make clip** to export. Clips, edit history and video previews live in the current tab. Save your MP4 before closing or reloading.
 
@@ -10,11 +10,11 @@ Add one or more original videos. Check names and numbers with **Edit words**, th
 
 Pinch the waveform or tap **+** to see smaller time intervals. The magnified view can show as little as half a second. Swipe the waveform to pan, drag the cream playhead to scrub or drag the small bar below to move farther. Tap **Fit** to see the whole cut. Small triangles mark automatic cuts. Timeline magnification only changes your view.
 
-1. Tap the waveform or type a time in seconds. The arrows move by 0.05 seconds. Tap **A** at the start, move to the end, then tap **B**. Drag either marker to refine your selection. Tap **Clear** to remove the marks without undoing an edit.
+1. Hold the waveform to jump to that time. Slide your finger left or right to scrub and lift to stay on that frame. You can also tap or type a time in seconds. The arrows move by 0.05 seconds. Tap **A** at the start, move to the end, then tap **B**. Tap either selected button or its red flag to clear just that point. Drag a flag to move it. **Clear** removes both. Undo and Redo restore the markers.
 2. Tap **Split** to divide the timeline at the playhead. Tap a numbered part to select it. **Delete** removes the selected video, audio and caption words together. Undo and Redo also restore your A and B marks.
 3. Choose **Zoom** and set the amount. Fixed zoom crops the selected part throughout. Slow zoom starts at the original framing at A and reaches your chosen magnification at B. Drag the picture to adjust the crop. Unselected footage keeps its framing. The editor never adds zooms or transitions automatically.
 4. Choose **Text** to add a timed overlay. Swipe through ten templates, choose a font and size, then drag the text in the picture. Play to see the animation. **Apply** saves your change. Without a selection the initial text range is up to 2.5 seconds from the playhead.
-5. Drag a green caption directly to move it. Select A and B first to change only that interval. Without a selection a drag sets the position for the whole current cut. Tap **Captions** and **Follow chin** to restore automatic placement on a range. Only captions added by the editor can move.
+5. Drag a green caption directly to move it. For a temporary position, tap **A**, open **Captions**, drag the word, move to the end and tap **B**, then **Apply**. Unset A starts an effect at the beginning. Unset B runs it to the end. Deleting video always requires both points. Without a selection a drag sets the position for the whole current cut. Tap **Captions** and **Follow chin** to restore automatic placement on a range. Only captions added by the editor can move.
 6. Tap a text box and choose **Delete text**. You can also delete it from **Edits** if it overlaps another title or is outside the current frame. Open **Edits** to change the timing or remove a zoom or caption position. Manual edits follow their source frames as you cut or reorder clips. A range spanning several clips shares one edit. **Reset timeline edits** clears the manual changes, which you can restore with Undo.
 
 If your timeline is missing the zoom controls, save the current MP4 before closing the tab. Open the current link in a separate tab and add the original clips. The editable timeline stays in its original tab.

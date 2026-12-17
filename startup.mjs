@@ -8,9 +8,9 @@ export function refreshLegacyShell(doc,loc){
      doc.getElementById('fileInput')?.files?.length||
      !['1.5','1.6'].includes(doc.querySelector('.brand .build')?.textContent.trim()))return false
   const next=new URL(loc.href)
-  if(next.searchParams.get('v')==='1.6.1')return false
+  if(next.searchParams.get('v')==='1.6.2')return false
   next.pathname=new URL('./',next).pathname
-  next.searchParams.set('v','1.6.1')
+  next.searchParams.set('v','1.6.2')
   loc.replace(next.href)
   return true
 }
