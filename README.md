@@ -1,10 +1,16 @@
 # RatLab Editor
 
-[Open RatLab Editor](https://hulibarri.github.io/RatLab-Editor/?v=1.6.2)
+[Open RatLab Editor](https://hulibarri.github.io/RatLab-Editor/?v=1.6.3)
 
 Add one or more original videos. Check names and numbers with **Edit words**, then tap **Edit video**. Tap **Done** to return to the clips and **Make clip** to export. Clips, edit history and video previews live in the current tab. Save your MP4 before closing or reloading.
 
 **Rat Lab Auto Cut** starts on and remembers your choice in this browser. Turn it off to work from the full recordings with your manual edits. Automatic captions have their own switch. In Cut settings, Default pace shortens pauses of at least 0.30 seconds to 0.10 seconds. Custom gives you control of sensitivity, pauses and padding.
+
+## Saving your video
+
+Tap **Make clip**. If **Save or share** is available, tap it and choose **Save Video** on iPhone to add the MP4 to Photos. If sharing is blocked or the menu does not appear, tap **Download MP4**. Open the downloaded video in Files and choose Share, then Save Video. **Open MP4** also opens the video on its own in a new tab. All options use the same full export.
+
+If you close the results, tap **Reopen last export** near the top of the editor. That video reflects the last render. Later edits require a new export. Save your copy before starting another export, refreshing or closing the tab.
 
 ## Editing on the timeline
 
@@ -37,7 +43,7 @@ New installations start with Original size and High quality. Existing size and q
 
 ## Local development
 
-Serve this directory with a static web server on localhost or HTTPS. The page uses WebCodecs. No build step or API key is required. Run `node --test tests.mjs *.test.mjs` to check timing, playback, history, waveform interaction, captions, cuts, zooms and titles.
+Serve this directory with a static web server on localhost or HTTPS. The page uses WebCodecs. No build step or API key is required. Run `node --test tests.mjs *.test.mjs` to check timing, playback, history, waveform interaction, captions, cuts, zooms, titles and export controls.
 
 ## Credits
 

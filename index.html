@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="RL Editor">
-<link rel="manifest" href="manifest.webmanifest?v=1.6.2">
+<link rel="manifest" href="manifest.webmanifest?v=1.6.3">
 <link rel="icon" href="favicon-32.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1.3">
 <style>
@@ -132,6 +132,17 @@
   .toast.show { opacity: 1; }
   .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin: -4px 2px 10px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  #lastExport { width:100%; min-height:46px; margin:0 0 16px; gap:12px; }
+  #lastExport span { font-size:12px; font-weight:500; color:var(--muted); }
+  #resultVideo { max-height:clamp(110px,calc(88dvh - 272px - var(--safe-b)),57dvh); }
+  #resultMeta { display:flex; align-items:center; gap:12px; margin:4px 0 6px; }
+  #resultInfo { flex:1; font-variant-numeric:tabular-nums; }
+  #openMP4 { color:var(--text); text-underline-offset:3px; font-size:13px; font-weight:650;
+      display:inline-flex; align-items:center; min-height:44px; flex:none; gap:5px; }
+  #exportDone .actions { margin:0; gap:8px; }
+  #exportDone .actions .btn { padding:12px 6px; min-height:48px; text-align:center; touch-action:manipulation; }
+  #saveStatus { margin:10px 0 0; min-height:2.9em; line-height:1.45; }
+  @media(max-width:350px) { #exportDone .actions .btn { font-size:13px; } }
   [hidden] { display: none !important; }
 </style>
 <link rel="stylesheet" href="editor.css?v=1.5">
@@ -142,7 +153,7 @@
   <header>
     <div class="brand">
       <img src="wordmark.webp" alt="RatLab">
-      <h1>Editor</h1><span class="build">1.6.2</span>
+      <h1>Editor</h1><span class="build">1.6.3</span>
     </div>
     <div class="headActions">
       <button class="icon-btn" id="undoProject" aria-label="Undo" title="Undo" disabled><svg viewBox="0 0 24 24"><path d="M8 4 3 9l5 5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
@@ -153,6 +164,7 @@
     </div>
   </header>
 
+  <button class="btn" id="lastExport" hidden>Reopen last export <span id="lastSize"></span></button>
   <div class="banner" id="unsupported" hidden>
     This browser can't edit video. Use Safari on iOS 17 or newer, or a recent Chrome or Edge.
   </div>
@@ -343,11 +355,15 @@
     <div id="exportDone" hidden>
       <div class="sheet-head"><h3>Your clip is ready</h3><button class="btn small ghost" data-close>Close</button></div>
       <video id="resultVideo" playsinline controls></video>
-      <div class="status" id="resultInfo" style="margin-top:10px"></div>
-      <div class="actions">
-        <button class="btn primary" id="shareBtn" hidden>Save or share</button>
-        <a class="btn" id="downloadBtn" download="ratlab-edit.mp4">Download MP4</a>
+      <div id="resultMeta">
+        <div class="status" id="resultInfo"></div>
+        <a id="openMP4" target="_blank" rel="noopener">Open MP4 <span aria-hidden="true">↗</span></a>
       </div>
+      <div class="actions">
+        <button type="button" class="btn primary" id="shareBtn" hidden>Save or share</button>
+        <a class="btn" id="downloadBtn" download="RatLab.mp4" target="_blank" rel="noopener">Download MP4</a>
+      </div>
+      <p id="saveStatus" class="status" role="status" aria-live="polite" aria-atomic="true"></p>
     </div>
     <div id="exportError" hidden>
       <div class="sheet-head"><h3>Something went wrong</h3><button class="btn small ghost" data-close>Close</button></div>
@@ -405,8 +421,13 @@ import {verifyCaptions} from './verify.mjs?v=1.3';
 import {studio} from './studio.mjs?v=1.6.2';
 import {audioCodec,renderPreview} from './preview.mjs?v=1.6.2';
 import {projectHistory} from './history.mjs?v=1.6.2';
-const VERSION = '1.6.2';
+import {makeMP4,exportControls} from './export.mjs?v=1.6.3';
+const VERSION = '1.6.3';
 const NEWS = {
+  '1.6.3': [
+    'Save or share now tells you when sharing is blocked. Download MP4 works separately.',
+    'Closed the result? Tap Reopen last export to save it again before you make another clip or leave this tab.',
+  ],
   '1.6.2': [
     'Tap A or B again to clear just that marker. Tap its red flag to do the same, or drag it to move it.',
     'Hold the waveform to jump there, then slide your finger to scrub. A quick swipe still pans when zoomed in.',
@@ -971,7 +992,14 @@ async function exportClip() {
   openSheet('exportSheet');
 
   const job = { cancelled: false, output: null };
-  if(resultUrl){$('resultVideo').removeAttribute('src');$('resultVideo').load();URL.revokeObjectURL(resultUrl);resultUrl=null;}
+  if (resultUrl) {
+    $('lastExport').hidden=true;
+    saves.reset();
+    $('resultVideo').removeAttribute('src');
+    $('resultVideo').load();
+    URL.revokeObjectURL(resultUrl);
+    resultUrl=null;
+  }
   exportJob = job;
   let wakeLock = null, paint = null;
   try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {}
@@ -1058,7 +1086,7 @@ async function exportClip() {
     $('expStatus').textContent = 'Finishing up…';
     await output.finalize();
     let verified=0;
-    const blob = new Blob([output.target.buffer], { type: 'video/mp4' });
+    const blob = makeMP4(output.target.buffer);
     const saved=new MB.Input({source:new MB.BlobSource(blob),formats:[MB.MP4]});
     try{
       const video=await saved.getPrimaryVideoTrack(),audio=await saved.getPrimaryAudioTrack();
@@ -1090,22 +1118,25 @@ async function exportClip() {
 }
 
 let resultUrl = null;
-function showResult(blob, seconds, verified, existing, width, height) {
-  if (resultUrl) URL.revokeObjectURL(resultUrl);
-  resultUrl = URL.createObjectURL(blob);
-  const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '.');
-  const name = `Rat Lab ${verified?"Captioned":"Edit"} ${stamp}.mp4`;
-  $('exportWorking').hidden = true; $('exportDone').hidden = false;
+const saves = exportControls({
+  share:$('shareBtn'), download:$('downloadBtn'), open:$('openMP4'),
+  notice:$('saveStatus'), player:$('resultVideo')
+});
+function showResult(file, seconds, verified, existing, width, height) {
+  resultUrl = URL.createObjectURL(file);
+  $('exportWorking').hidden = true;
+  $('exportDone').hidden = false;
   $('resultVideo').src = resultUrl;
-  $('resultInfo').textContent = `${fmt(seconds)} · ${width} × ${height} · ${(blob.size / 1048576).toFixed(1)} MB`;
-  $('resultInfo').textContent+=verified?' · Captions checked in MP4':existing?' · Existing captions':' · No new captions';
-  const dl = $('downloadBtn'); dl.href = resultUrl; dl.download = name;
-  const file = new File([blob], name, { type: 'video/mp4' });
-  let canShare=false;
-  try{canShare=!!navigator.canShare?.({files:[file]});}catch{}
-  $('shareBtn').hidden = !canShare;
-  $('shareBtn').onclick = () => navigator.share({ files: [file] }).catch(() => {});
+  const size = (file.size / 1048576).toFixed(1) + ' MB';
+  $('resultInfo').textContent = fmt(seconds) + ' · ' + width + ' × ' + height + ' · ' + size;
+  $('resultInfo').textContent += verified?' · Captions checked in MP4':existing?' · Existing captions':' · No new captions';
+  saves.set(file,resultUrl);
+  $('lastSize').textContent = fmt(seconds) + ' · ' + size;
+  $('lastExport').hidden = false;
 }
+$('lastExport').onclick = () => {
+  if (!exportJob && resultUrl) openSheet('exportSheet');
+};
 
 $('makeBtn').onclick = () => { if (!exportJob) exportClip(); };
 $('cancelExport').onclick = () => { if (exportJob) { exportJob.cancelled = true; $('expStatus').textContent = 'Cancelling…'; } };
