@@ -1,6 +1,6 @@
 # RatLab Editor
 
-[Open RatLab Editor](https://hulibarri.github.io/RatLab-Editor/?v=1.5.0)
+[Open RatLab Editor](https://hulibarri.github.io/RatLab-Editor/?v=1.6.0)
 
 Add one or more original videos. Check names and numbers with **Edit words**, then tap **Edit video**. Tap **Done** to return to the clips and **Make clip** to export. Clips, edit history and video previews live in the current tab. Save your MP4 before closing or reloading.
 
@@ -8,12 +8,20 @@ Add one or more original videos. Check names and numbers with **Edit words**, th
 
 ## Editing on the timeline
 
-1. Drag along the waveform or type a time in seconds. The arrows move by 0.05 seconds. Tap **A** at the start, move to the end, then tap **B**. Drag either marker to refine your selection. Tap **Clear** to remove the marks without undoing an edit.
-2. Tap **Split** to divide the timeline at the playhead. Tap a numbered part to select it. **Delete** removes the selected video, audio and caption words together. Undo and Redo operate on your manual edits.
+Pinch the waveform or tap **+** to see smaller time intervals. The magnified view can show as little as half a second. Swipe the waveform to pan, drag the cream playhead to scrub or drag the small bar below to move farther. Tap **Fit** to see the whole cut. Small triangles mark automatic cuts. Timeline magnification only changes your view.
+
+1. Tap the waveform or type a time in seconds. The arrows move by 0.05 seconds. Tap **A** at the start, move to the end, then tap **B**. Drag either marker to refine your selection. Tap **Clear** to remove the marks without undoing an edit.
+2. Tap **Split** to divide the timeline at the playhead. Tap a numbered part to select it. **Delete** removes the selected video, audio and caption words together. Undo and Redo also restore your A and B marks.
 3. Choose **Zoom** and set the amount. Fixed zoom crops the selected part throughout. Slow zoom starts at the original framing at A and reaches your chosen magnification at B. Drag the picture to adjust the crop. Unselected footage keeps its framing. The editor never adds zooms or transitions automatically.
 4. Choose **Text** to add a timed overlay. Swipe through ten templates, choose a font and size, then drag the text in the picture. Play to see the animation. **Apply** saves your change. Without a selection the initial text range is up to 2.5 seconds from the playhead.
 5. Drag a green caption directly to move it. Select A and B first to change only that interval. Without a selection a drag sets the position for the whole current cut. Tap **Captions** and **Follow chin** to restore automatic placement on a range. Only captions added by the editor can move.
-6. Open **Edits** to change the timing or remove an overlay, zoom or caption position. Manual edits follow their source frames as you cut or reorder clips. A range spanning several clips shares one edit. **Reset timeline edits** clears the manual changes, which you can restore with Undo.
+6. Tap a text box and choose **Delete text**. You can also delete it from **Edits** if it overlaps another title or is outside the current frame. Open **Edits** to change the timing or remove a zoom or caption position. Manual edits follow their source frames as you cut or reorder clips. A range spanning several clips shares one edit. **Reset timeline edits** clears the manual changes, which you can restore with Undo.
+
+## Playback and undo
+
+When more than one piece of video is kept, the editor prepares a continuous, smaller playback copy on this device. You can scrub and edit while it is being made. The Play button becomes available when it finishes. Titles, captions and video zooms stay editable. Changing the actual cuts or clip order can require another preview. If the device cannot create or play the copy, a message tells you that playback uses the originals and may pause at cuts. Export always uses the original files.
+
+Undo and Redo cover the current session, including adding, removing or reordering clips, cut settings, caption text and timing, the opening title, output settings and timeline edits. An open tool has its own history. **Apply** saves its changes as one project step. A drag or a burst of typing is one step. You can also use Ctrl or Command with Z, and Shift with that shortcut for Redo. Project history keeps the last 100 steps in the current tab. Moving the playhead, changing the waveform view and playing the video do not change the edit history.
 
 ## Automatic processing
 
@@ -27,7 +35,7 @@ New installations start with Original size and High quality. Existing size and q
 
 ## Local development
 
-Serve this directory with a static web server on localhost or HTTPS. The page uses WebCodecs. No build step or API key is required. Run `node tests.mjs`, `node manual.test.mjs` and `node titles.test.mjs` to check timing, caption placement, reversible cuts, zooms and title rendering.
+Serve this directory with a static web server on localhost or HTTPS. The page uses WebCodecs. No build step or API key is required. Run `node --test tests.mjs *.test.mjs` to check timing, playback, history, waveform interaction, captions, cuts, zooms and titles.
 
 ## Credits
 

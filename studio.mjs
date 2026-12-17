@@ -1,6 +1,7 @@
 import {project,addRange,removeItem,split,zoomAt} from './manual.mjs?v=1.5'
 import {styles,fonts,loadTitleFonts,drawTitle} from './titles.mjs?v=1.5'
-import {waveform} from './wave.mjs?v=1.5'
+import {waveform} from './wave.mjs?v=1.6'
+import {playbackCache} from './playback.mjs?v=1.6'
 
 const $=id=>document.getElementById(id)
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
@@ -14,7 +15,7 @@ const pressed=(b,on)=>b.setAttribute('aria-pressed',String(on))
 const label=item=>item.kind==='caption'?(item.auto?'Follow chin':'Caption position'):
   item.kind==='text'?item.text:(item.ramp?'Slow zoom':'Fixed zoom')+' · '+item.scale.toFixed(2)+'×'
 
-export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize}){
+export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeSheet,outputSize}){
   const modal=$('studio'),v=$('footage'),canvas=$('graphics'),ctx=canvas.getContext('2d')
   const timeField=$('gotoTime'),screen=$('screen'),frame=$('picture')
   // A single preview decoder keeps memory down on mobile. Hold its last
@@ -30,7 +31,7 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
   function holdFrame(){
     if(!activeClip||v.readyState<2||v.seeking||!v.videoWidth||!canvas.width||!canvas.height)return
     try{
-      const clipAspect=v.videoWidth/v.videoHeight
+      const clipAspect=activeClip.aspect||v.videoWidth/v.videoHeight
       const m=view.zoom(frameTime(time))
       hold.width=canvas.width;hold.height=canvas.height
       const w=hold.width*Math.min(1,clipAspect/aspect),h=hold.height*Math.min(1,aspect/clipAspect)
@@ -42,11 +43,10 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
     }catch{releaseFrame()}
   }
   function reveal(){
-    if(!openNow||v.currentSrc!==activeClip?.url||v.readyState<2||v.seeking)return
+    if(!openNow||v.currentSrc!==sourceUrl||v.readyState<2||v.seeking)return
     releaseFrame()
   }
   v.onloadeddata=v.onseeked=v.onplaying=v.oncanplay=reveal
-  const undos=[],redos=[]
   let list,model,tracks,aspect,part,activeClip,playing=false,openNow=false
   let time=0,a=null,b=null,draft=null,mode='',drag=null,hits={},raf=0,stopAt=0
   const pair=()=>a!==null&&b!==null
@@ -64,28 +64,109 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
       return visible
     }
   }
-  const wave=waveform($('wave'),{seek,mark})
-  function snapshot(){
-    return {time,a,b,entries:new Map(clips.map(c=>[c.id,c.edits||[]]))}
+  let sourceUrl=null,joined=false,magnification=1,preparing=false
+  const cache=playbackCache({encode,changed(job){
+    status(job)
+    if(!preparing&&!job.busy&&openNow&&model){
+      if(job.error)console.warn('Continuous preview unavailable',job.error)
+      pause()
+      position(time,true)
+    }
+  }})
+  function status(job=cache.job){
+    const hint=$('waveHint')
+    $('run').disabled=!!job?.busy
+    hint.dataset.state=job?.busy?'busy':job?.error?'error':''
+    hint.textContent=job?.busy?'Preparing preview '+job.progress+'%':job?.error?'Original preview · cuts may pause':
+      magnification>1?'Swipe to pan':'Pinch to zoom'
+    if(job?.busy)$('editCaption').textContent='Preparing playback · '+job.progress+'%. You can edit now.'
+    else if(!$('editMovie').disabled)$('editCaption').textContent=job?.error?'Using originals. Playback may pause at cuts.':
+      'Mark two points to cut, zoom or add text. Drag captions to move them.'
   }
-  function record(before){
-    undos.push(before)
-    if(undos.length>100)undos.shift()
-    redos.length=0
+  function prepare(kept){
+    preparing=true
+    try{
+      const job=cache.prepare(kept)
+      if(!clips.length){time=0;a=b=null;wave.fit()}
+      status(job)
+    }finally{preparing=false}
   }
-  function restore(from,to){
-    if(!from.length)return
+  const wave=waveform($('wave'),{seek,mark,onZoom(scale,limit){
+    magnification=scale
+    $('detailValue').value=Number(scale.toFixed(scale<10?1:0))+'×'
+    $('fitWave').disabled=$('lessDetail').disabled=scale<=1
+    $('moreDetail').disabled=scale>=limit
+    status()
+  }})
+  $('lessDetail').onclick=()=>wave.zoomBy(.5)
+  $('moreDetail').onclick=()=>wave.zoomBy(2)
+  $('fitWave').onclick=()=>wave.fit()
+  // While a tool is open, each gesture is reversible. Apply commits all
+  // its changes as one project operation, so Cancel leaves no stray steps.
+  const past=[],future=[]
+  let opening=null,group='',lastInput=0
+  function snapshot(){return {time,a,b}}
+  function draftState(){return {...snapshot(),draft:draft&&{...draft}}}
+  function endTool(){
+    past.length=future.length=0
+    opening=null;group=''
+  }
+  function updateHistory(){
+    $('undo').disabled=!past.length&&!history.canUndo()
+    $('redo').disabled=!future.length&&(!!draft||!history.canRedo())
+  }
+  function restore(state,editable=true){
+    endTool()
+    drag=draft=null
+    ;({time,a,b}=state)
+    if(!openNow)return
     pause()
-    const before=from.pop()
-    to.push(snapshot())
-    for(const clip of clips)clip.edits=before.entries.get(clip.id)||[]
-    a=before.a;b=before.b
+    if(!editable||!build()){close();return}
     panel('')
-    rebuild(before.time)
+    seek(time)
+  }
+  history.register({snapshot,restore,update:updateHistory})
+  function remember(before=draftState(),key=''){
+    if(!opening){history.record();return}
+    const now=performance.now()
+    // One undo per slider gesture or short burst of typing.
+    if(!key||key!==group||(key==='words'&&now-lastInput>700)){
+      past.push(before)
+      if(past.length>100)past.splice(1,1)
+    }
+    group=key;lastInput=now
+    future.length=0
+    updateHistory()
+  }
+  function step(back){
+    if(drag)return
+    pause()
+    const [from,to]=back?[past,future]:[future,past]
+    if(!from.length){
+      if(!back&&draft)return
+      if(back)history.undo()
+      else history.redo()
+      return
+    }
+    group=''
+    to.push(draftState())
+    const state=from.pop()
+    ;({time,a,b,draft}=state)
+    if(draft?.kind==='text')$('titleWords').value=draft.text
+    $('applyEdit').disabled=false
+    if(mode!==(draft?.kind||''))panel(draft?.kind||'')
+    else controls()
+    seek(time)
+    updateProps()
+    if(mode==='text')$('styleRail').querySelector('[aria-pressed=true]')?.scrollIntoView({inline:'nearest',block:'nearest'})
+  }
+  function rememberSelection(){
+    if(draft)remember()
+    else{endTool();history.record()}
   }
   function reset(){
     if(!clips.some(c=>c.edits?.length))return
-    record(snapshot())
+    endTool();history.record()
     for(const c of clips)c.edits=[]
     a=b=null;time=0
     refresh()
@@ -127,12 +208,13 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
     seek(clip?model.toTime(clip,clip.segments[0][0])??0:time)
     controls()
     loadTitleFonts().then(()=>{gallery();draw()}).catch(e=>toast(e.message))
-    if(clip)play()
+    if(clip&&!cache.job?.busy)play()
     $('finishEdit').focus({preventScroll:true})
   }
   function close(){
     pause()
-    openNow=false;drag=null;activeClip=null;part=null
+    endTool()
+    openNow=false;drag=null;activeClip=null;part=null;sourceUrl=null;joined=false
     cancelAnimationFrame(raf)
     releaseFrame()
     v.removeAttribute('src');v.load()
@@ -177,23 +259,30 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
   function position(t,force){
     const target=clamp(t,0,model.duration)
     const next=model.at(frameTime(target))
-    if(next.clip!==activeClip)holdFrame()
+    const preview=cache.job?.url
+    const url=preview||next.clip.url
+    if(url!==sourceUrl)holdFrame()
+    const switched=activeClip!==next.clip
     time=target
     part=next
-    if(activeClip!==part.clip){
-      activeClip=part.clip
-      v.src=activeClip.url
+    activeClip=part.clip
+    joined=!!preview
+    if(url!==sourceUrl){
+      sourceUrl=url;v.src=url
       force=true
     }
-    const track=tracks[part.index]
-    $('matte').style.width=track.kx*100+'%'
-    $('matte').style.height=track.ky*100+'%'
-    if(force){
-      // Avoid landing on the following source frame at an exclusive end.
-      v.currentTime=Math.max(part.from,Math.min(part.source,part.to-.001))
+    if(switched||force){
+      const track=tracks[part.index]
+      $('matte').style.width=track.kx*100+'%'
+      $('matte').style.height=track.ky*100+'%'
     }
+    if(force)v.currentTime=videoTime()
     if(document.activeElement!==timeField)timeField.value=sec(time)
-    wave.update(model,time,a,b);draw()
+    wave.update(model,time,a,b,playing);draw()
+  }
+  function videoTime(){
+    return joined?Math.max(0,Math.min(frameTime(time),model.duration-.001)):
+      Math.max(part.from,Math.min(part.source,part.to-.001))
   }
   function seek(t){
     pause()
@@ -210,17 +299,34 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
     playerIcon()
   }
   function resume(){
-    const clip=activeClip
+    const url=sourceUrl
     v.play().catch(e=>{
-      if(playing&&activeClip===clip&&e.name!=='AbortError'){
+      if(playing&&sourceUrl===url&&e.name!=='AbortError'){
         pause();toast('Tap Play to resume this clip.')
       }
     })
   }
+  // Throttled tabs sometimes deliver fewer animation frames than media
+  // events. Keep the live words, playhead and selection end on video time.
+  let lastTick=0
+  v.ontimeupdate=()=>{
+    if(!joined||!openNow||!playing||v.seeking||v.readyState<2)return
+    if(v.currentTime>=stopAt-.003||v.ended)seek(stopAt)
+    else if(performance.now()-lastTick>70)position(v.currentTime,false)
+  }
   function tick(){
     if(!openNow||!playing)return
+    lastTick=performance.now()
     if(v.readyState>=2&&!v.seeking){
       const raw=v.currentTime
+      if(joined){
+        // One native media clock for the entire timeline. Only a user seek
+        // or the end of a selected range may change the decoder position.
+        if(raw>=stopAt-.003||v.ended){seek(stopAt);return}
+        position(raw,false)
+        raf=requestAnimationFrame(tick)
+        return
+      }
       const next=part.start+Math.max(0,raw-part.from)
       if(next>=stopAt-.003||(v.ended&&part.end>=stopAt-.001)){
         seek(stopAt);return
@@ -236,6 +342,7 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
     raf=requestAnimationFrame(tick)
   }
   function play(){
+    if(cache.job?.busy){toast('Preparing smooth playback. You can still scrub and edit.');return}
     if(playing){pause();draw();return}
     const selected=pair()&&!!draft
     stopAt=selected?b:model.duration
@@ -245,10 +352,15 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
     raf=requestAnimationFrame(tick)
   }
   v.onloadedmetadata=()=>{
-    if(!openNow||!part||v.currentSrc!==activeClip?.url)return
-    if(Math.abs(v.currentTime-part.source)>.08)v.currentTime=part.source
+    if(!openNow||!part||v.currentSrc!==sourceUrl)return
+    if((!playing||time>0&&v.currentTime===0)&&Math.abs(v.currentTime-videoTime())>.08)v.currentTime=videoTime()
   }
-  v.onerror=()=>{if(openNow){releaseFrame();pause();toast('Could not preview this video in the browser.')}}
+  v.onerror=()=>{
+    if(!openNow||v.currentSrc!==sourceUrl)return
+    releaseFrame();pause()
+    if(joined){cache.fail(new Error('Cannot play preview codec'));return}
+    toast('Could not preview this video in the browser.')
+  }
   $('run').onclick=play
   $('startEdge').onclick=()=>seek(0)
   $('endEdge').onclick=()=>seek(model.duration)
@@ -267,35 +379,41 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
     const k=right>0?right:marks.length-1
     return [marks[k-1],marks[k]]
   }
-  function mark(side,t){
-    if(side==='a')a=clamp(t,0,Math.max(0,(b??model.duration)-.05))
-    else b=clamp(t,(a??0)+.05,model.duration)
-    seek(side==='a'?a:b)
+  function mark(side,t,first=true){
+    const left=side==='a'
+    const value=left?clamp(t,0,Math.max(0,(b??model.duration)-.05)):
+      clamp(t,(a??0)+.05,model.duration)
+    if(first)rememberSelection()
+    if(left)a=value
+    else b=value
+    seek(value)
     controls()
     if(draft)updateProps()
   }
   function clear(){
+    rememberSelection()
     a=b=null;seek(time);controls()
   }
   $('markA').onclick=()=>{
+    rememberSelection()
     if(!mode&&b!==null&&time>=b-.001)b=null
-    mark('a',time)
+    mark('a',time,false)
   }
   $('markB').onclick=()=>{
+    rememberSelection()
     if(!mode&&a!==null&&time<=a+.001)a=null
-    mark('b',time)
+    mark('b',time,false)
   }
   $('clearMarks').onclick=clear
-  $('undo').onclick=()=>restore(undos,redos)
-  $('redo').onclick=()=>restore(redos,undos)
+  $('undo').onclick=()=>step(true)
+  $('redo').onclick=()=>step(false)
   function controls(){
     const selected=pair()
     for(const [id,t,name] of [['markA',a,'Start'],['markB',b,'End']]){
       $(id).classList.toggle('on',t!==null)
       $(id).querySelector('span').textContent=t===null?name:sec(t)
     }
-    $('undo').disabled=!!mode||!undos.length
-    $('redo').disabled=!!mode||!redos.length
+    updateHistory()
     $('clearMarks').disabled=!!mode||(a===null&&b===null)
     $('splitHere').disabled=!!mode
     $('trimOut').disabled=!selected||model.duration-(b-a)<.05
@@ -314,6 +432,7 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
       model.boundaries.slice(1).forEach((end,i)=>{
         const start=model.boundaries[i]
         const el=button('Part '+(i+1)+' · '+sec(end-start)+'s',()=>{
+          if(a!==start||b!==end)rememberSelection()
           a=start;b=end;seek(a);controls()
         })
         pressed(el,selected&&Math.abs(a-start)<.001&&Math.abs(b-end)<.001)
@@ -321,13 +440,13 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
       })
       row.scrollLeft=pos
     }
-    wave.update(model,time,a,b)
+    wave.update(model,time,a,b,playing)
   }
   $('splitHere').onclick=()=>{
     pause()
-    const prev=snapshot(),[left]=section()
+    const prev=history.capture(),[left]=section()
     if(!split(model,time))return toast('Move at least 0.05s from an existing split.')
-    record(prev)
+    endTool();history.record(prev)
     a=left;b=time
     rebuild(time)
     $('sections').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})
@@ -335,15 +454,15 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
   $('trimOut').onclick=()=>{
     if(!pair())return
     pause()
-    const prev=snapshot(),target=a
+    const prev=history.capture(),target=a,old=clips.map(c=>c.edits)
     if(!addRange(model,a,b,{kind:'delete'}))return
     refresh()
     if(!clips.some(c=>c.status==='ready'&&c.segments.length)){
-      for(const c of clips)c.edits=prev.entries.get(c.id)
+      clips.forEach((c,i)=>c.edits=old[i])
       refresh()
       return toast('Keep at least one part of the video.')
     }
-    record(prev);a=b=null;rebuild(target)
+    endTool();history.record(prev);a=b=null;rebuild(target)
     toast('Section deleted. Tap Undo to restore.')
   }
   function panel(name){
@@ -355,7 +474,9 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
     $('layers').hidden=name!=='list'
     $('propertyName').textContent=({zoom:'Zoom',caption:'Captions',text:'Add text',list:'Your edits'})[name]||''
     $('applyEdit').hidden=name==='list'
-    $('removeLayer').hidden=!draft?.id
+    const remove=$('removeLayer')
+    remove.hidden=!draft?.id&&name!=='text'
+    remove.textContent=name==='text'?'Delete text':name==='zoom'?'Delete zoom':'Delete position'
     $('abandon').textContent=name==='list'?'Back':'Cancel'
     modal.querySelector('.propBody').scrollTop=0
     controls()
@@ -386,6 +507,7 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
     rail.replaceChildren()
     for(const style of styles){
       const el=button(style.label,()=>{
+        if(draft.style!==style.id||draft.font!==style.font)remember()
         draft.style=style.id;draft.font=style.font
         updateProps()
         el.scrollIntoView({block:'nearest',inline:'nearest'})
@@ -402,6 +524,9 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
   for(const font of fonts)$('textFont').add(new Option(font.label,font.id))
   function edit(kind,existing=null,keepFrame=false){
     pause()
+    endTool()
+    opening=history.capture()
+    remember()
     if(existing){
       a=existing.start;b=existing.end
     }else if(!pair()){
@@ -454,46 +579,80 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
       toast('Type a title or tap Cancel.')
       return false
     }
-    const before=snapshot()
-    if(draft.id)removeItem(clips,draft.id)
+    // Add first, so a bad range cannot destroy the previous layer.
     const id=addRange(model,a,b,draft)
     if(!id){
-      for(const c of clips)c.edits=before.entries.get(c.id)
       toast('Choose a longer section.')
       return false
     }
-    record(before)
+    if(draft.id)removeItem(clips,draft.id)
+    history.record(opening)
+    endTool()
     pause();panel('')
     rebuild(time)
     return true
   }
   $('finishEdit').onclick=()=>{if(save())close()}
   $('applyEdit').onclick=save
-  $('abandon').onclick=()=>{pause();panel('');seek(time)}
-  $('removeLayer').onclick=()=>{
-    if(!draft?.id)return
-    record(snapshot());removeItem(clips,draft.id)
-    pause();panel('');rebuild(time)
+  function abandon(){
+    pause()
+    const start=past[0]
+    if(draft&&start)({time,a,b}=start)
+    endTool();panel('');seek(time)
   }
+  $('abandon').onclick=abandon
+  function removeLayer(item){
+    if(!item)return
+    pause()
+    if(!item.id){
+      // Deleting an unsaved text box can itself be undone.
+      remember()
+      ;({time,a,b}=past[0])
+      panel('');seek(time)
+    }else{
+      history.record(draft?opening:history.capture())
+      removeItem(clips,item.id)
+      endTool()
+      panel('');rebuild(time)
+    }
+    toast((item.kind==='text'?'Text deleted.':'Edit removed.')+' Tap Undo to restore.')
+  }
+  $('removeLayer').onclick=()=>removeLayer(draft)
   $('zoomTool').onclick=()=>edit('zoom')
   $('textTool').onclick=()=>edit('text')
   $('captionTool').onclick=()=>edit('caption')
+  for(const id of ['amount','textSize','titleWords']){
+    $(id).onblur=$(id).onchange=()=>{group=''}
+  }
   $('amount').oninput=e=>{
+    remember(draftState(),'amount')
     if(!playing&&(!active(frameTime(time))||draft.ramp&&time<a+.01))seek(b)
     draft.scale=Number(e.target.value);updateProps()
   }
-  $('slowZoom').onclick=()=>{draft.ramp=true;seek(b);updateProps()}
-  $('fixedZoom').onclick=()=>{draft.ramp=false;seek((a+b)/2);updateProps()}
-  $('titleWords').oninput=e=>{draft.text=e.target.value;updateProps()}
-  $('textSize').oninput=e=>{draft.size=Number(e.target.value);updateProps()}
-  $('textFont').onchange=e=>{draft.font=e.target.value;updateProps()}
-  $('autoPos').onclick=()=>{draft.auto=true;updateProps()}
+  function change(props,target){
+    if(Object.entries(props).some(([k,v])=>draft[k]!==v))remember()
+    Object.assign(draft,props)
+    if(target!=null)seek(target)
+    updateProps()
+  }
+  $('slowZoom').onclick=()=>change({ramp:true},b)
+  $('fixedZoom').onclick=()=>change({ramp:false},(a+b)/2)
+  $('titleWords').oninput=e=>{
+    remember(draftState(),'words')
+    draft.text=e.target.value;updateProps()
+  }
+  $('textSize').oninput=e=>{
+    remember(draftState(),'size')
+    draft.size=Number(e.target.value);updateProps()
+  }
+  $('textFont').onchange=e=>change({font:e.target.value})
+  $('autoPos').onclick=()=>change({auto:true})
   $('customPos').onclick=()=>{
-    if(draft.auto&&hits.caption){draft.x=hits.caption.x;draft.y=hits.caption.y}
-    draft.auto=false;updateProps()
+    const point=draft.auto&&hits.caption||draft
+    change({auto:false,x:point.x,y:point.y})
   }
   for(const button of $('captionFields').querySelectorAll('[data-y]')){
-    button.onclick=()=>{draft.x=.5;draft.y=+button.dataset.y;draft.auto=false;updateProps()}
+    button.onclick=()=>change({x:.5,y:+button.dataset.y,auto:false})
   }
   $('showLayers').onclick=()=>{
     pause()
@@ -504,7 +663,12 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
       const text=document.createElement('span'),range=document.createElement('small')
       text.textContent=label(item)
       range.textContent=sec(item.start)+'s to '+sec(item.end)+'s  ›'
-      btn.append(text,range);box.append(btn)
+      const row=document.createElement('div')
+      row.className='layerRow'
+      const del=button(item.kind==='text'?'Delete text':'Delete',()=>removeLayer(item))
+      del.className='deleteLayer'
+      del.setAttribute('aria-label',del.textContent+' · '+label(item)+' at '+sec(item.start)+'s')
+      btn.append(text,range);row.append(btn,del);box.append(row)
     }
     panel('list')
   }
@@ -522,12 +686,9 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
     const x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height
     let box,item,kind=mode
     if(!mode){
-      if(hit(hits.caption,x,y,r)){
-        box=hits.caption;kind='caption'
-      }else{
-        box=hits.titles?.slice().reverse().find(t=>hit(t,x,y,r))
-        if(box){kind='text';item=box.item}
-      }
+      box=hits.titles?.slice().reverse().find(t=>hit(t,x,y,r))
+      if(box){kind='text';item=box.item}
+      else if(hit(hits.caption,x,y,r)){box=hits.caption;kind='caption'}
       if(!kind){play();return}
       // A drag outside the highlighted range is ambiguous. Bring the
       // selection back into view before allowing a placement change.
@@ -547,7 +708,7 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
     const on=hit(box,x,y,r)
     const base=kind==='zoom'?draft:on?box:{x,y}
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,left:base.x,top:base.y,w:r.width,h:r.height,
-      direct,moved:!on&&kind!=='zoom',before:{...draft}}
+      direct,moved:!on&&kind!=='zoom',before:draftState()}
     canvas.setPointerCapture(e.pointerId)
     if(drag.moved)move(e)
   }
@@ -570,24 +731,33 @@ export function studio({clips,cc,refresh,toast,openSheet,closeSheet,outputSize})
   canvas.onpointermove=move
   canvas.onpointerup=e=>{
     if(!drag||e.pointerId!==drag.id)return
-    const {direct,moved}=drag
+    const {direct,moved,before}=drag
     drag=null
     if(direct&&moved)save()
     else if(direct){panel(mode);updateProps()}
+    else if(moved)remember(before)
   }
   canvas.onpointercancel=canvas.onlostpointercapture=e=>{
     if(drag?.id!==e.pointerId)return
     const direct=drag.direct
-    draft=drag.before;drag=null
-    if(direct){panel('');draw()}
+    draft=drag.before.draft;drag=null
+    if(direct)abandon()
     else updateProps()
   }
   modal.onkeydown=e=>{
-    if(e.key==='Escape'){
+    const key=e.key.toLowerCase()
+    if((e.ctrlKey||e.metaKey)&&!e.altKey&&(key==='z'||key==='y')&&e.target!==timeField){
+      e.preventDefault();e.stopPropagation()
+      step(key==='z'&&!e.shiftKey)
+    }else if((key==='delete'||key==='backspace')&&draft&&
+      !e.target.matches('input,textarea,select,[contenteditable]')){
+      e.preventDefault()
+      removeLayer(draft)
+    }else if(e.key==='Escape'){
       e.preventDefault()
       if(mode)$('abandon').click()
       else close()
     }
   }
-  return {open,reset}
+  return {open,reset,prepare,suspend:cache.suspend}
 }

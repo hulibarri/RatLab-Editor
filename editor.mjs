@@ -28,7 +28,7 @@ function gaps(clip){
 }
 
 const $=id=>document.getElementById(id)
-export function captions({clips,settings,refresh,renderTotals,openSheet,closeSheet,toast}){
+export function captions({history,clips,settings,refresh,renderTotals,openSheet,closeSheet,toast}){
   let worker=null,working=null,edit=null,watchdog=null
   const toggle=$('captions'),headline=$('headline')
   toggle.checked=settings.captions
@@ -120,6 +120,51 @@ export function captions({clips,settings,refresh,renderTotals,openSheet,closeShe
       w.postMessage({pcm},[pcm.buffer])
     }catch(e){finish('Could not start captions. Retry or enter the words.')}
   }
+  // Caption corrections stay local to this sheet until Apply. Keep one
+  // history step for a continuous timing adjustment or burst of typing.
+  const transcript=$('transcript'),delay=$('delay')
+  const readDraft=()=>({text:transcript.value,delay:delay.value})
+  const prior=[],later=[]
+  let lastDraft,gesture='',typed=0
+  function syncDraft(){
+    lastDraft=readDraft()
+    $('undoWords').disabled=!prior.length
+    $('redoWords').disabled=!later.length
+    const v=+delay.value
+    $('delayText').textContent=v?Math.abs(v)+' ms '+(v>0?'later':'earlier'):'As spoken'
+  }
+  function reviseDraft(e){
+    const key=e.target.id,now=performance.now()
+    if(key!==gesture||key==='transcript'&&now-typed>700){
+      prior.push(lastDraft)
+      if(prior.length>100)prior.shift()
+    }
+    later.length=0
+    gesture=key;typed=now
+    syncDraft()
+  }
+  function draftStep(from,to){
+    if(!from.length)return
+    gesture=''
+    to.push(readDraft())
+    const state=from.pop()
+    transcript.value=state.text
+    delay.value=state.delay
+    syncDraft()
+  }
+  $('undoWords').onclick=()=>draftStep(prior,later)
+  $('redoWords').onclick=()=>draftStep(later,prior)
+  for(const field of [transcript,delay]){
+    field.oninput=reviseDraft
+    field.onchange=field.onblur=()=>{gesture=''}
+  }
+  $('wordsSheet').onkeydown=e=>{
+    const key=e.key.toLowerCase()
+    if(!(e.metaKey||e.ctrlKey)||!['z','y'].includes(key))return
+    e.stopPropagation();e.preventDefault()
+    if(key==='z'&&!e.shiftKey)draftStep(prior,later)
+    else draftStep(later,prior)
+  }
   function editText(c){
     edit=c
     $('transcript').value=(c.words||[]).map(w=>w.text).join(' ')
@@ -129,18 +174,17 @@ export function captions({clips,settings,refresh,renderTotals,openSheet,closeShe
     if(c.baked&&!c.overprint)$('editHelp').textContent='Existing captions are part of this video. Use the original for moving captions. Adding a second layer leaves both visible.'
     $('skipWords').textContent=c.baked&&!c.overprint?'Add second layer':c.omit?'Enable captions':c.issue?'Keep without speech checks':'Skip this clip’s captions'
     $('delay').value=c.delay||0
-    $('delay').oninput()
+    prior.length=later.length=0;gesture=''
+    syncDraft()
     openSheet('wordsSheet')
   }
-  $('delay').oninput=()=>{
-    const v=+$('delay').value
-    $('delayText').textContent=v?Math.abs(v)+' ms '+(v>0?'later':'earlier'):'As spoken'
-  }
   $('retryWords').onclick=()=>{
+    history.record()
     edit.issue=null;edit.omit=false;edit.bypass=false;edit.spoken=null;edit.manual=false
     closeSheet('wordsSheet');run()
   }
   $('skipWords').onclick=()=>{
+    history.record()
     if(edit.baked&&!edit.overprint){edit.overprint=true;edit.omit=false}
     else {edit.omit=!edit.omit;edit.bypass=edit.omit&&!edit.words?.length}
     closeSheet('wordsSheet');refresh();run()
@@ -148,13 +192,17 @@ export function captions({clips,settings,refresh,renderTotals,openSheet,closeShe
   $('applyWords').onclick=()=>{
     const next=revise(edit.original||[],$('transcript').value,edit)
     if(!next.length){toast('Enter the words or skip captions for this clip.');return}
+    history.record()
     edit.manual=!edit.original?.length;edit.bypass=false;edit.words=next;edit.delay=+$('delay').value;edit.omit=false;edit.issue=null
     closeSheet('wordsSheet');refresh();run()
   }
-  toggle.onchange=()=>{
-    settings.captions=enabled()
+  function sync(){
     $('ccHint').textContent=enabled()?'One word at a time, just below your chin':'No new captions on this export'
-    refresh();run()
+  }
+  toggle.onchange=()=>{
+    history.record()
+    settings.captions=enabled()
+    sync();refresh();run()
   }
   // The interactive preview and the encoder share one coordinate system.
   // Keep the captions separate from titles for the final MP4 pixel check.
@@ -228,5 +276,5 @@ export function captions({clips,settings,refresh,renderTotals,openSheet,closeShe
     paint.release=()=>{canvas.width=canvas.height=0}
     return paint
   }
-  return {display,run,compose,output,missing,burn}
+  return {sync,display,run,compose,output,missing,burn}
 }

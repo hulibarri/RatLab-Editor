@@ -1,30 +1,49 @@
-// Positions are in kept project seconds. Rebuild the bar envelope only when the
-// project or the canvas size changes, never on a playback tick.
+// All times are on the joined, retained timeline. Magnification only changes
+// the visible window, never the underlying video, time or selection.
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
-const H=76, inset=8, cream='#fff3d0', red='#e92329'
+const H=76, railHeight=16, inset=8, cream='#fff3d0', red='#e92329'
 const lanes={text:[62,'#e9be7d'],zoom:[66,'#9ebffb'],caption:[70,'#00ff99']}
-function envelope(project,width){
-  const n=Math.max(1,Math.floor(width/2.65)), peaks=new Float32Array(n).fill(-100)
-  const rate=n/project.duration
+const pad=v=>String(v).padStart(2,'0')
+
+function stamp(t,step){
+  const n=Math.round(t*100)
+  const whole=Math.floor(n/6000)+':'+pad(Math.floor(n/100)%60)
+  return step>=1?whole:whole+'.'+pad(n%100).slice(0,step<.1?2:1)
+}
+
+// Stitch the measured 10 ms levels once. Use a common scale across views so
+// panning through quiet sections doesn't make background noise look louder.
+function levels(project){
+  const n=Math.ceil(project.duration*100)
+  const peaks=new Float32Array(n).fill(-100)
+  let loud=-100
   for(const {clip,from,to,start,end} of project.parts){
     const data=clip.levels
     if(!data?.length)continue
-    const a=Math.floor(start*rate),b=Math.min(n,Math.ceil(end*rate))
-    // A column can touch more than one retained part.
-    for(let i=a;i<b;i++){
-      const s=Math.floor(100*(from+Math.max(0,i/rate-start)))
-      const e=Math.min(data.length,Math.ceil(100*Math.min(to,from+(i+1)/rate-start)))
-      for(let j=s;j<e;j++)if(data[j]>peaks[i])peaks[i]=data[j]
+    for(let i=Math.floor(start*100);i<Math.ceil(end*100);i++){
+      const s=Math.floor(100*from+Math.max(0,i-100*start))
+      const e=Math.min(data.length,Math.ceil(100*to),Math.ceil(100*from+i+1-100*start))
+      for(let j=s;j<e;j++){
+        if(data[j]>peaks[i])peaks[i]=data[j]
+        if(data[j]>loud)loud=data[j]
+      }
     }
   }
-  let loud=-100
-  for(const p of peaks)loud=Math.max(p,loud)
   const floor=Math.max(-76,loud-42)
-  return peaks.map(p=>2+30*clamp((p-floor)/42,0,1)**1.3)
+  for(let i=0;i<n;i++)peaks[i]=2+30*clamp((peaks[i]-floor)/42,0,1)**1.3
+  return peaks
 }
-const stamp=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 
-export function waveform(root,{seek,mark}){
+// Anchor the same instant under the fingers while their distance and
+// midpoint change. Clamp the window at the ends of the recording.
+export function windowAt(duration,scale,anchor,fraction){
+  const max=Math.max(1,Math.min(2048,duration/.5))
+  const zoom=clamp(scale,1,max)
+  const span=duration/zoom
+  return {zoom,max,span,left:clamp(anchor-span*fraction,0,duration-span)}
+}
+
+export function waveform(root,{seek,mark,onZoom=()=>{}}){
   const box=document.createElement('div')
   box.style.cssText='width:100%;height:76px;position:relative;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden;border-radius:11px;background:#0b0a08'
   const c=document.createElement('canvas'),ctx=c.getContext('2d')
@@ -32,10 +51,33 @@ export function waveform(root,{seek,mark}){
   c.style.cssText='display:block;width:100%;height:100%;touch-action:none;cursor:crosshair'
   box.append(c)
   root.append(box)
-  let project,d=0,w=0,ratio=1,bars=null,values={},handles=[],drag=null,focus=null
-  const x=t=>inset+t/d*(w-inset*2)
-  const send=(key,t)=>key==='seek'?seek(clamp(t,0,d)):mark(key,clamp(t,0,d))
-  // Native ranges also allow assistive input and precise keyboard stepping.
+  let project,d=0,w=0,h=H,ratio=1,peaks,bars,notches,values={},handles=[],drag=null,focus=null
+  let view=windowAt(0,1,0,0),playing=false
+  const fingers=new Map()
+  const length=()=>w-inset*2
+  const x=t=>inset+(t-view.left)/view.span*length()
+  const fraction=px=>clamp((px-inset)/length(),0,1)
+  const timeAt=px=>view.left+fraction(px)*view.span
+  const send=(key,t,first=true)=>key==='seek'?seek(clamp(t,0,d)):mark(key,clamp(t,0,d),first)
+
+  function setView(scale,at,where){
+    const next=windowAt(d,scale,at,where)
+    if(next.left!==view.left||next.span!==view.span)bars=null
+    const notify=next.zoom!==view.zoom||next.max!==view.max||next.span!==view.span
+    view=next
+    if(notify)onZoom(view.zoom,view.max)
+  }
+  function zoomBy(factor){
+    if(!d||!w||!(factor>0))return
+    const t=values.seek
+    const f=(t-view.left)/view.span
+    setView(view.zoom*factor,t,f<0||f>1 ? .5 : f)
+    resize();paint()
+  }
+  function fit(){
+    setView(1,0,0)
+    resize();paint()
+  }
   const inputs={}
   for(const [key,label] of [['seek','Timeline position'],['a','Point A'],['b','Point B']]){
     const el=document.createElement('input')
@@ -56,10 +98,12 @@ export function waveform(root,{seek,mark}){
   }
   function resize(){
     const width=box.clientWidth,r=Math.min(3,window.devicePixelRatio||1)
-    if(width<2*inset+42||w===width&&r===ratio)return
-    w=width;ratio=r
-    c.width=Math.round(w*r);c.height=Math.round(H*r)
-    ctx.setTransform(c.width/w,0,0,c.height/H,0,0)
+    const height=view.zoom>1?H+railHeight:H
+    if(width<2*inset+42||w===width&&r===ratio&&height===h)return
+    w=width;ratio=r;h=height
+    box.style.height=h+'px'
+    c.width=Math.round(w*r);c.height=Math.round(h*r)
+    ctx.setTransform(c.width/w,0,0,c.height/h,0,0)
     bars=null;paint()
   }
   const observer=new ResizeObserver(resize)
@@ -73,37 +117,73 @@ export function waveform(root,{seek,mark}){
     handles=['a','b'].filter(k=>values[k]!=null).map(k=>{
       const pos=x(values[k])
       return {k,pos,cx:clamp(pos,18,w-18)}
-    }).sort((a,b)=>a.pos-b.pos)
-    // Offset the labels while keeping each stem on the exact selection edge.
+    }).filter(h=>h.pos>=inset-.01&&h.pos<=w-inset+.01).sort((a,b)=>a.pos-b.pos)
     if(handles.length===2&&handles[1].cx-handles[0].cx<32){
       const center=clamp((handles[0].cx+handles[1].cx)/2,34,w-34)
       handles[0].cx=center-16;handles[1].cx=center+16
     }
   }
-  function paint(){
-    if(!w)return
-    ctx.clearRect(0,0,w,H)
-    if(!d)return
-    if(!bars)bars=envelope(project,w-inset*2)
-    flags()
-    const cursor=x(values.seek),pair=handles.length===2
-    const left=handles[0]?.pos,right=handles[1]?.pos
-    if(pair){
-      ctx.fillStyle='#e9232926';ctx.fillRect(left,21,right-left,53)
-    }
+  function rail(){
+    const size=Math.max(26,length()/view.zoom),travel=length()-size
+    const pos=inset+travel*view.left/(d-view.span)
+    return {size,travel,pos}
+  }
+  function ruler(){
     ctx.font='600 10px Inter, sans-serif'
     ctx.textBaseline='middle';ctx.textAlign='center'
-    const ticks=Math.max(2,Math.floor((w-42)/66))
-    for(let i=0;i<=ticks;i++){
-      const t=i*d/ticks,px=x(t)
-      const s=d/ticks<1?t.toFixed(1)+'s':stamp(t)
-      const mid=clamp(px,24,w-24)
-      if(handles.every(h=>Math.abs(h.cx-mid)>35)){
-        ctx.fillStyle='#b8ac96';ctx.fillText(s,mid,12)
+    const goal=view.span*64/length()
+    const step=[.01,.02,.05,.1,.2,.5,1,2,5,10,15,30,60,120,300,600,1200].find(n=>n>=goal)||Math.ceil(goal/600)*600
+    const first=Math.ceil(view.left/step-1e-6)
+    let prior=-100
+    for(let i=first;i*step<=view.left+view.span+.00001;i++){
+      const t=i*step,px=x(t),mid=clamp(px,26,w-26)
+      if(mid-prior>49&&handles.every(h=>Math.abs(h.cx-mid)>38)){
+        ctx.fillStyle='#c0b59e';ctx.fillText(stamp(t,step),mid,12)
+        prior=mid
       }
-      ctx.fillStyle='#615642';ctx.fillRect(px-.5,19,1,4)
+      ctx.fillStyle='#776d58';ctx.fillRect(px-.5,19,1,4)
     }
-    const step=(w-inset*2)/bars.length
+  }
+  // Gaps within one clip are automatic cuts unless the editor already
+  // marks a manual boundary. Thin dense groups until zoom separates them.
+  function autoNotches(){
+    const points=[],{parts,boundaries}=project
+    const gap=6*view.span/length()
+    let j=0
+    for(let i=1;i<parts.length;i++){
+      const {clip,from,start}=parts[i],prev=parts[i-1]
+      if(start>=view.left+view.span)break
+      if(start<=view.left||prev.clip!==clip||from<=prev.to)continue
+      while(boundaries[j]<start)j++
+      if(start-boundaries[j-1]<gap||boundaries[j]-start<gap)continue
+      const pos=x(start)
+      if(!points.length||pos-points.at(-1)>=6)points.push(pos)
+    }
+    return points
+  }
+  function paint(){
+    if(!w)return
+    ctx.clearRect(0,0,w,h)
+    if(!d)return
+    flags()
+    const cursor=x(values.seek),pair=values.a!=null&&values.b!=null
+    const left=pair?x(values.a):0,right=pair?x(values.b):0
+    if(pair){
+      const a=clamp(left,inset,w-inset),b=clamp(right,inset,w-inset)
+      ctx.fillStyle='#e9232926';ctx.fillRect(a,21,b-a,53)
+    }
+    ruler()
+    if(!bars){
+      notches=autoNotches()
+      const n=Math.max(1,Math.min(Math.floor(length()/2.65),Math.ceil(100*view.span)))
+      bars=new Float32Array(n)
+      for(let i=0;i<n;i++){
+        const a=Math.floor(100*(view.left+i*view.span/n))
+        const b=Math.min(peaks.length,Math.ceil(100*(view.left+(i+1)*view.span/n)))
+        for(let j=a;j<b;j++)if(peaks[j]>bars[i])bars[i]=peaks[j]
+      }
+    }
+    const step=length()/bars.length
     for(let i=0;i<bars.length;i++){
       const pos=inset+(i+.5)*step
       ctx.fillStyle=pair?(pos>=left&&pos<=right?'#ff434a':'#796e5a'):(pos<=cursor?'#ff434a':'#ccbb97')
@@ -111,12 +191,20 @@ export function waveform(root,{seek,mark}){
     }
     for(const it of project.items){
       const lane=lanes[it.kind]
-      if(!lane)continue
+      if(!lane||it.end<=view.left||it.start>=view.left+view.span)continue
       const [y,color]=lane
-      pill(x(it.start),y,Math.max(2,x(it.end)-x(it.start)),2.5,1,color)
+      const a=Math.max(inset,x(it.start)),b=Math.min(w-inset,x(it.end))
+      pill(a,y,Math.max(2,b-a),2.5,1,color)
+    }
+    const magnified=view.zoom>1
+    ctx.fillStyle=magnified?'#f5e4bdcb':'#f5e4bd90'
+    for(const pos of notches){
+      ctx.beginPath()
+      ctx.moveTo(pos-2,23);ctx.lineTo(pos+2,23);ctx.lineTo(pos,magnified?30:27)
+      ctx.fill()
     }
     for(const t of project.boundaries){
-      if(t<=0||t>=d)continue
+      if(t<=view.left||t>=view.left+view.span)continue
       const pos=x(t)
       ctx.fillStyle='#100e0a';ctx.fillRect(pos-2,22,4,39)
       ctx.fillStyle='#ffe0a0';ctx.fillRect(pos-.65,22,1.3,39)
@@ -131,20 +219,39 @@ export function waveform(root,{seek,mark}){
       ctx.font='800 12px Inter, sans-serif'
       ctx.fillStyle='#fff';ctx.fillText(k.toUpperCase(),cx,12.5)
     }
-    // Keep the playhead and thumb visible even when aligned with a mark.
-    ctx.fillStyle='#0b0a0877';ctx.fillRect(cursor-2,24,4,48)
-    ctx.fillStyle=cream;ctx.fillRect(cursor-1,24,2,48)
-    pill(cursor-5,68,10,6,3,cream)
+    if(cursor>=inset-.01&&cursor<=w-inset+.01){
+      ctx.fillStyle='#0b0a0877';ctx.fillRect(cursor-2,24,4,48)
+      ctx.fillStyle=cream;ctx.fillRect(cursor-1,24,2,48)
+      pill(cursor-5,68,10,6,3,cream)
+    }
+    if(view.zoom>1){
+      const {size,pos}=rail()
+      pill(inset,81,length(),5,3,'#453e32')
+      pill(pos,78,size,11,5,drag?.key==='rail'?cream:'#c6b995')
+      for(const dx of [-3,0,3])pill(pos+size/2+dx,80,1.2,7,1,'#5d5443')
+      pill(inset+length()*values.seek/d-1.5,77,3,13,1.5,'#ff434a')
+    }
     if(focus==='seek'){
       ctx.strokeStyle=cream;ctx.lineWidth=2;ctx.strokeRect(1,1,w-2,H-2)
     }
   }
-  function update(next,time,a=null,b=null){
+  function update(next,time,a=null,b=null,running=false){
     const changed=project!==next||d!==next.duration
-    if(changed)bars=null
-    if(!changed&&values.seek===time&&values.a===a&&values.b===b)return
-    project=next;d=next.duration
+    if(!changed&&values.seek===time&&values.a===a&&values.b===b&&playing===running)return
+    const follow=time!==values.seek||running!==playing
+    project=next;d=next.duration;playing=running
     values={seek:time,a,b}
+    if(changed){
+      peaks=levels(project);bars=null
+      setView(view.zoom,view.left,0)
+    }
+    // Keep the viewport still while positioning a mark. During playback
+    // page forward before the cursor reaches the far end of the waveform.
+    if(!fingers.size&&view.zoom>1&&(follow||changed)){
+      const ratio=(time-view.left)/view.span
+      if(ratio<0||ratio>1||(playing&&ratio>.9&&view.left+view.span<d-.001))
+        setView(view.zoom,time,playing ? .15 : .5)
+    }
     for(const [key,input] of Object.entries(inputs)){
       const t=values[key],hidden=t==null||!d
       if(input.hidden!==hidden)input.hidden=hidden
@@ -152,39 +259,99 @@ export function waveform(root,{seek,mark}){
       if(changed||input.max==='')input.max=String(d)
       if(Math.abs(input.valueAsNumber-t)>.0001)input.value=String(t)
     }
-    if(!w)resize()
-    else paint()
+    if(!w||h!==(view.zoom>1?H+railHeight:H))resize()
+    paint()
   }
   function point(e){
     const rect=c.getBoundingClientRect()
-    return [(e.clientX-rect.left)*w/rect.width,(e.clientY-rect.top)*H/rect.height]
+    return [(e.clientX-rect.left)*w/rect.width,(e.clientY-rect.top)*h/rect.height]
   }
   function hit(px,py){
     if(py>34)return
     const nearest=handles.reduce((a,h)=>!a||Math.abs(px-h.cx)<Math.abs(px-a.cx)?h:a,null)
     if(nearest&&Math.abs(px-nearest.cx)<=22)return nearest
   }
+  function pinch(){
+    const [[x1,y1],[x2,y2]]=fingers.values()
+    return {mid:(x1+x2)/2,distance:Math.max(10,Math.hypot(x2-x1,y2-y1))}
+  }
   c.onpointerdown=e=>{
-    if(d<=0||!w||drag||e.button!==0)return
+    if(!d||!w||e.button!==0||fingers.size>=2)return
     e.preventDefault()
-    const [px,py]=point(e),handle=hit(px,py)
-    drag={id:e.pointerId,key:handle?.k??'seek',offset:handle?handle.pos-px:0}
+    const [px,py]=point(e)
+    fingers.set(e.pointerId,[px,py])
     c.setPointerCapture(e.pointerId)
-    if(!handle)send('seek',(px-inset)*d/(w-2*inset))
+    if(fingers.size===2){
+      const {mid,distance}=pinch()
+      drag={key:'pinch',anchor:timeAt(mid),distance,zoom:view.zoom}
+      return
+    }
+    const handle=hit(px,py),cursor=x(values.seek)
+    const thumb=view.zoom>1&&py>=75
+    const near=cursor>=inset&&cursor<=w-inset&&Math.abs(px-cursor)<17
+    const key=handle?.k??(thumb?'rail':view.zoom>1&&!near?'pan':'seek')
+    const offset=handle?handle.pos-px:near&&view.zoom>1?cursor-px:0
+    drag={key,px,left:view.left,offset,moved:false}
+    if(thumb){
+      const {pos,size}=rail()
+      drag.offset=px>=pos&&px<=pos+size?px-pos:size/2
+    }
+    // Delay taps until release, so the first finger of a pinch never seeks.
+    paint()
+  }
+  function moveRail(px){
+    const {travel}=rail()
+    const k=clamp((px-inset-drag.offset)/travel,0,1)
+    setView(view.zoom,k*(d-view.span),0)
     paint()
   }
   c.onpointermove=e=>{
+    if(!w||!d)return
     const [px,py]=point(e)
-    if(!drag){c.style.cursor=hit(px,py)?'ew-resize':'crosshair';return}
-    if(drag.id!==e.pointerId)return
-    // A label may sit several pixels away from its stem at either edge.
-    // Both endpoints must remain reachable without leaving the screen.
+    if(!fingers.has(e.pointerId)){
+      c.style.cursor=hit(px,py)?'ew-resize':view.zoom>1?'grab':'crosshair'
+      return
+    }
+    fingers.set(e.pointerId,[px,py])
+    if(!drag)return
+    if(drag.key==='pinch'){
+      if(fingers.size<2)return
+      const {mid,distance}=pinch()
+      setView(drag.zoom*distance/drag.distance,drag.anchor,fraction(mid))
+      resize();paint();return
+    }
+    if(!drag.moved&&Math.abs(px-drag.px)<3)return
+    const first=!drag.moved
+    drag.moved=true
+    if(drag.key==='pan'){
+      setView(view.zoom,drag.left+(drag.px-px)*view.span/length(),0)
+      paint();return
+    }
+    if(drag.key==='rail'){moveRail(px);return}
     const p=px<=inset?inset:px>=w-inset?w-inset:px+drag.offset
-    send(drag.key,(p-inset)*d/(w-2*inset))
+    send(drag.key,timeAt(p),first)
   }
   c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{
-    if(drag?.id!==e.pointerId)return
+    if(!fingers.delete(e.pointerId)||fingers.size)return
+    if(drag&&!drag.moved&&e.type==='pointerup'){
+      if(drag.key==='seek'||drag.key==='pan')send('seek',timeAt(drag.px))
+      if(drag.key==='rail')moveRail(drag.px)
+    }
     drag=null;paint()
   }
-  return {update,destroy(){observer.disconnect();box.remove()}}
+  c.addEventListener('wheel',e=>{
+    if(!w||!d||fingers.size)return
+    const [px]=point(e),unit=e.deltaMode===1?14:e.deltaMode===2?w:1
+    if(e.ctrlKey||e.metaKey){
+      e.preventDefault()
+      const scale=view.zoom*Math.exp(clamp(-e.deltaY*unit*.009,-1,1))
+      setView(scale,timeAt(px),fraction(px))
+      resize();paint()
+    }else if(view.zoom>1&&(Math.abs(e.deltaX)>Math.abs(e.deltaY)||e.shiftKey)){
+      e.preventDefault()
+      const delta=(e.deltaX||e.deltaY)*unit
+      setView(view.zoom,view.left+delta*view.span/length(),0);paint()
+    }
+  },{passive:false})
+  return {update,zoomBy,fit,destroy(){observer.disconnect();box.remove()}}
 }

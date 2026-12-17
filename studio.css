@@ -82,3 +82,32 @@
 #cutOptions summary{padding-bottom:12px}
 #cutOptions[open] summary{border-bottom:1px solid var(--line)}
 #cutOptions .rule{padding-block:11px}
+
+.headActions,.waveTools{display:flex;align-items:center;gap:4px}
+.headActions button{width:38px;height:40px;padding:0;flex:none}
+.headActions svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.headActions button:disabled{opacity:.32}
+#undoProject,#redoProject{border:none;background:none}
+.waveTools{padding:0 0 5px;min-height:39px}
+#waveHint{flex:1;color:var(--muted);font-size:12px;line-height:1.22;padding-left:3px}
+#waveHint[data-state=busy]{color:var(--text)}
+#waveHint[data-state=error]{color:var(--danger)}
+.waveTools button{min-width:38px;min-height:35px;touch-action:manipulation;background:var(--panel);border:1px solid var(--line);font-size:21px;font-weight:500;padding:0 7px}
+#detailValue{font-weight:650;font-variant-numeric:tabular-nums;font-size:12px;text-align:center;min-width:43px}
+#fitWave{font-size:13px;margin-left:3px;min-width:45px;font-weight:650}
+@media(max-width:396px){header .brand{gap:8px}header .brand h1{gap:8px;font-size:15px}header .brand img{width:81px}.headActions{gap:1px}}
+@media(max-width:345px){header .brand .build{display:none}.headActions button{width:34px}.waveTools{gap:2px}#waveHint{font-size:11px}}
+@media(max-height:735px){.waveTools{min-height:34px;padding-bottom:3px}.waveTools button{min-height:32px}}
+/* Keep deletion visible even while the list of text styles scrolls. */
+.propHeader #removeLayer,#layers .deleteLayer{flex:none;width:auto;min-height:40px;margin:0;background:#3c1718;color:#ff918a;white-space:nowrap}
+.propHeader #removeLayer{margin-left:auto}
+.propHeader #propertyName:has(+ #removeLayer:not([hidden])){display:none}
+#layers .layerRow{display:flex;align-items:stretch;gap:6px;margin-bottom:6px}
+#layers .layerRow>button{margin:0}
+#layers .layerRow>button:first-child{flex:1;flex-direction:column;align-items:flex-start;gap:2px}
+#layers .layerRow span{max-width:100%}
+@media(max-width:355px){.propHeader #removeLayer,#layers .deleteLayer{padding-inline:7px}.propHeader .save{padding-inline:12px}}
+
+.wordHistory{display:flex;justify-content:flex-end;gap:6px;margin:4px 0}
+.wordHistory .btn,#clearHeadline{min-height:36px}
+#clearHeadline{margin-top:5px}
