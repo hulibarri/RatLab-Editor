@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="RatLab Editor">
-<link rel="manifest" href="manifest.webmanifest?v=1.6.6">
+<link rel="manifest" href="manifest.webmanifest?v=1.6.7">
 <link rel="icon" href="favicon-32.png?v=1.6.6" sizes="32x32" type="image/png">
 <link rel="icon" href="favicon-64.png?v=1.6.6" sizes="64x64" type="image/png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=1.6.6">
@@ -139,9 +139,12 @@
   .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin: -4px 2px 10px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
   #lastExport { width:100%; min-height:46px; margin:0 0 16px; gap:12px; }
-  #lastExport span { font-size:12px; font-weight:500; color:var(--muted); }
+  #lastExport #lastSize { font-size:12px; font-weight:500; color:var(--muted); }
   #resultVideo { max-height:clamp(110px,calc(88dvh - 272px - var(--safe-b)),57dvh); }
   #resultMeta { display:flex; align-items:center; gap:12px; margin:4px 0 6px; }
+  #lastExport.older { flex-direction:column;gap:3px;padding:9px 10px; }
+  #lastExport.older #lastSize,#olderNotice { color:#ffcb7a; }
+  #olderNotice { margin:0 0 10px;font-size:14px; }
   #resultInfo { flex:1; font-variant-numeric:tabular-nums; }
   #openMP4 { color:var(--text); text-underline-offset:3px; font-size:13px; font-weight:650;
       display:inline-flex; align-items:center; min-height:44px; flex:none; gap:5px; }
@@ -159,7 +162,7 @@
   <header>
     <div class="brand">
       <img class="editorMark" src="icon-192.png?v=1.6.6" width="52" height="52" alt="">
-      <h1><b>RatLab</b> Editor</h1><span class="build">1.6.6</span>
+      <h1><b>RatLab</b> Editor</h1><span class="build">1.6.7</span>
     </div>
     <div class="headActions">
       <button class="icon-btn" id="undoProject" aria-label="Undo" title="Undo" disabled><svg viewBox="0 0 24 24"><path d="M8 4 3 9l5 5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
@@ -170,7 +173,7 @@
     </div>
   </header>
 
-  <button class="btn" id="lastExport" hidden>Reopen last export <span id="lastSize"></span></button>
+  <button class="btn" id="lastExport" hidden><span id="lastLabel">Reopen last export</span> <span id="lastSize"></span></button>
   <div class="banner" id="unsupported" hidden>
     This browser can't edit video. Use Safari on iOS 17 or newer, or a recent Chrome or Edge.
   </div>
@@ -371,7 +374,8 @@
       <div class="actions"><button class="btn danger" id="cancelExport">Cancel</button></div>
     </div>
     <div id="exportDone" hidden>
-      <div class="sheet-head"><h3>Your clip is ready</h3><button class="btn small ghost" data-close>Close</button></div>
+      <div class="sheet-head"><h3 id="resultHeading">Your clip is ready</h3><button class="btn small ghost" data-close>Close</button></div>
+      <p id="olderNotice" hidden>This MP4 predates your latest changes. Close it and tap Make clip for the current edit.</p>
       <video id="resultVideo" playsinline controls></video>
       <div id="resultMeta">
         <div class="status" id="resultInfo"></div>
@@ -432,16 +436,21 @@
 <script type="module">
 import * as MB from './lib/mediabunny.min.mjs?v=1.66.5';
 
-import {autoSegments,captions} from './editor.mjs?v=1.6.5';
+import {autoSegments,captions} from './editor.mjs?v=1.6.7';
 import {detectFaces} from './face.mjs?v=1.4';
 import {applyCuts} from './cuts.mjs?v=1.5';
 import {verifyCaptions} from './verify.mjs?v=1.3';
 import {studio} from './studio.mjs?v=1.6.5';
 import {audioCodec,renderPreview} from './preview.mjs?v=1.6.4';
 import {projectHistory} from './history.mjs?v=1.6.2';
-import {makeMP4,exportControls} from './export.mjs?v=1.6.3';
-const VERSION = '1.6.6';
+import {makeMP4,exportControls,exportKey} from './export.mjs?v=1.6.7';
+import {project} from './manual.mjs?v=1.5';
+const VERSION = '1.6.7';
 const NEWS = {
+  '1.6.7': [
+    'Fixed and slow zooms use the same framing as the preview. The editor checks sample frames in the saved MP4.',
+    'Look for the zoom count before tapping Make clip. Older exports are labeled when you change the edit.',
+  ],
   '1.6.6': [
     'Look for the cream rat and red Editor badge on the site and your Home Screen.',
     'If your iPhone still shows the old icon, open this version in Safari and choose Share, then Add to Home Screen.',
@@ -518,6 +527,7 @@ let analyzing = false;
 Object.assign(settings,{captions:true,last:true,speech:true,faces:true});
 delete settings.effects;
 const syncControls=[];
+let resultUrl=null,savedKey=null,savedSize='';
 let headline=$('headline').value;
 const history=projectHistory({
   clips,settings,title:()=>headline,restoreTitle:t=>{headline=$('headline').value=t;$('clearHeadline').hidden=!t;},
@@ -550,11 +560,13 @@ $('headline').oninput=e=>{
   if(!typing||now-typedAt>700)history.record();
   typing=true;typedAt=now;headline=e.target.value;
   $('clearHeadline').hidden=!headline;
+  updateLastExport();
 };
 $('clearHeadline').onclick=()=>{
   history.record();typing=false;
   headline=$('headline').value='';
   $('clearHeadline').hidden=true;
+  updateLastExport();
 };
 document.addEventListener('keydown',e=>{
   if(e.defaultPrevented||(!e.metaKey&&!e.ctrlKey)||e.altKey||e.target.matches('input,textarea,select,[contenteditable]')||document.querySelector('.sheet-bg.open'))return;
@@ -861,12 +873,17 @@ function renderTotals() {
     $('totSmall').textContent = busy ? 'Reading videos…' : `${ready.length} clip${ready.length === 1 ? '' : 's'} · cuts ${orig ? Math.round((1 - kept / orig) * 100) : 0}% dead air`;
   }
   const list=ready.filter(c=>c.segments.length);
+  updateLastExport();
   const quality=$('outputInfo');
   quality.hidden=busy||!list.length;
   if(!quality.hidden){
     const [w,h]=outputSize(list[0]);
     const low=list.some(c=>Math.min(c.width,c.height)<720);
     quality.textContent='Export · '+w+' × '+h+' · '+(settings.quality==='high'?'High':'Standard')+' ›';
+    if(list.some(c=>c.edits?.some(e=>e.kind==='zoom'))){
+      const count=new Set(project(list).items.filter(e=>e.kind==='zoom').map(e=>e.id)).size;
+      if(count)quality.textContent=zoomLabel(count)+' · '+quality.textContent;
+    }
     if(low)quality.textContent+='  Low resolution clip detected. Use the camera original for more detail.';
   }
   const failed=settings.autoCut&&settings.faces&&ready.some(c=>c.faceError);
@@ -1021,7 +1038,7 @@ async function exportClip() {
   $('expPct').textContent = '0%'; $('expBar').style.width = '0%'; $('expStatus').textContent = 'Getting ready…';
   openSheet('exportSheet');
 
-  const job = { cancelled: false, output: null };
+  const job = { cancelled: false, output: null, key:exportKey(list,settings,headline) };
   if (resultUrl) {
     $('lastExport').hidden=true;
     saves.reset();
@@ -1115,7 +1132,7 @@ async function exportClip() {
 
     $('expStatus').textContent = 'Finishing up…';
     await output.finalize();
-    let verified=0;
+    let verified=0,zoomChecks=0;
     const blob = makeMP4(output.target.buffer);
     const saved=new MB.Input({source:new MB.BlobSource(blob),formats:[MB.MP4]});
     try{
@@ -1124,13 +1141,18 @@ async function exportClip() {
       const durations=await Promise.all([video,...(audio?[audio]:[])].map(t=>t.computeDuration()));
       if(durations.some(d=>Math.abs(d-offset)>.25))throw Error('Export timing did not match the cuts. Try a shorter recording.');
       if(await video.getDisplayWidth()!==W||await video.getDisplayHeight()!==H)throw Error('The saved resolution did not match Settings.');
+      if(paint?.audit){
+        $('expStatus').textContent='Checking zooms in the MP4…';
+        zoomChecks=await paint.audit.verify(new MB.VideoSampleSink(video));
+      }
       if(paint?.tracks.some(t=>t.expected)){
         $('expStatus').textContent='Checking captions in the MP4…';
         verified=await verifyCaptions(video,paint.tracks,W,H);
       }
     }finally{saved.dispose();}
     if(job.cancelled)throw Error('cancelled');
-    showResult(blob, offset,verified,list.some(c=>c.baked),W,H);
+    savedKey=job.key;
+    showResult(blob, offset,verified,list.some(c=>c.baked),W,H,paint?.audit?.count,zoomChecks);
   } catch (err) {
     if (job.cancelled || err.message === 'cancelled') { closeSheet('exportSheet'); toast('Cancelled'); }
     else {
@@ -1147,12 +1169,22 @@ async function exportClip() {
   }
 }
 
-let resultUrl = null;
+function zoomLabel(count){return count+(count===1?' zoom':' zooms');}
+function updateLastExport(){
+  if(!resultUrl)return;
+  const list=clips.filter(c=>c.status==='ready'&&c.segments.length);
+  const older=exportKey(list,settings,headline)!==savedKey;
+  $('lastLabel').textContent=older?'Open older MP4':'Reopen last export';
+  $('lastSize').textContent=older?'Tap Make clip for your latest edits':savedSize;
+  $('lastExport').classList.toggle('older',older);
+  $('resultHeading').textContent=older?'Older export':'Your clip is ready';
+  $('olderNotice').hidden=!older;
+}
 const saves = exportControls({
   share:$('shareBtn'), download:$('downloadBtn'), open:$('openMP4'),
   notice:$('saveStatus'), player:$('resultVideo')
 });
-function showResult(file, seconds, verified, existing, width, height) {
+function showResult(file, seconds, verified, existing, width, height, zooms, checks) {
   resultUrl = URL.createObjectURL(file);
   $('exportWorking').hidden = true;
   $('exportDone').hidden = false;
@@ -1160,12 +1192,16 @@ function showResult(file, seconds, verified, existing, width, height) {
   const size = (file.size / 1048576).toFixed(1) + ' MB';
   $('resultInfo').textContent = fmt(seconds) + ' · ' + width + ' × ' + height + ' · ' + size;
   $('resultInfo').textContent += verified?' · Captions checked in MP4':existing?' · Existing captions':' · No new captions';
+  if(zooms){
+    $('resultInfo').textContent+=' · '+zoomLabel(zooms)+(checks?' · Zoom checked in MP4':' · Preview zoom before saving');
+  }
   saves.set(file,resultUrl);
-  $('lastSize').textContent = fmt(seconds) + ' · ' + size;
+  savedSize=fmt(seconds)+' · '+size;
+  updateLastExport();
   $('lastExport').hidden = false;
 }
 $('lastExport').onclick = () => {
-  if (!exportJob && resultUrl) openSheet('exportSheet');
+  if (!exportJob && resultUrl) { updateLastExport();openSheet('exportSheet'); }
 };
 
 $('makeBtn').onclick = () => { if (!exportJob) exportClip(); };

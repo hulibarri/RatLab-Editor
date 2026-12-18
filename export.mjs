@@ -107,3 +107,13 @@ export function exportControls({share,download,open,notice,player},device=naviga
   }
   return {set,reset}
 }
+
+// Compare the saved movie to the current timeline without keeping video
+// references alive. Selection, playback position and split marks are UI only.
+export function exportKey(list,settings,headline){
+  return JSON.stringify([
+    settings.quality,settings.res,settings.captions,headline.trim(),
+    list.map(c=>[c.id,c.segments,(c.edits||[]).filter(e=>e.kind!=='split'),
+      settings.captions?[c.delay,c.omit,c.overprint,c.finalWords]:null])
+  ])
+}

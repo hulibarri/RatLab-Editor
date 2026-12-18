@@ -1,3 +1,4 @@
+import {drawFootage,zoomAudit} from './framing.mjs?v=1.6.7'
 import './startup.mjs?v=1.6.1'
 import {normalize,revise,painter,loadFonts,timeline} from './captions.mjs?v=1.5'
 import {placement} from './placement.mjs?v=1.3'
@@ -256,23 +257,18 @@ export function captions({history,clips,settings,refresh,renderTotals,openSheet,
     const tracks=compose(list,width/height,model)
     if(tracks.some(t=>t.expected&&!t.words.length))throw Error('No captions overlap this cut. Review the words and timing.')
     let index=0
+    const audit=zoomAudit(model)
     const paint=sample=>{
       const t=sample.timestamp
       while(index+1<tracks.length&&t>=tracks[index+1].offset-1e-6)index++
       const track=tracks[index],time=Math.max(0,t-track.offset)
-      const {x,y,scale}=model.zoom(t)
-      const w=track.kx*width,h=track.ky*height
-      const sw=sample.displayWidth/scale,sh=sample.displayHeight/scale
-      if(w<width||h<height){
-        ctx.fillStyle='black'
-        ctx.fillRect(0,0,width,height)
-      }
-      // Decode at source resolution, crop and scale once. The sample handles
-      // iPhone rotation. Fit into the same rectangle even for mixed aspect ratios.
-      sample.draw(ctx,-x*sw,-y*sh,sw,sh,(width-w)/2,(height-h)/2,w,h)
+      const zoom=model.zoom(t)
+      audit?.capture(sample,track,zoom)
+      drawFootage(ctx,sample,width,height,track,zoom)
       track.overlay(ctx,width,height,time)
       return canvas
     }
+    paint.audit=audit
     paint.tracks=tracks
     paint.release=()=>{canvas.width=canvas.height=0}
     return paint

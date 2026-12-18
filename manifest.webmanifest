@@ -2,7 +2,7 @@
   "name": "RatLab Editor",
   "short_name": "RatLab Editor",
   "description": "Trim pauses, join clips and add automatic captions on your device.",
-  "start_url": "./?v=1.6.6",
+  "start_url": "./?v=1.6.7",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0b0a08",

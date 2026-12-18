@@ -1,6 +1,6 @@
 # RatLab Editor
 
-[Open RatLab Editor](https://hulibarri.github.io/RatLab-Editor/?v=1.6.6)
+[Open RatLab Editor](https://hulibarri.github.io/RatLab-Editor/?v=1.6.7)
 
 Add one or more original videos. Check names and numbers with **Edit words**, then tap **Edit video**. Tap **Done** to return to the clips and **Make clip** to export. Clips, edit history and video previews live in the current tab. Save your MP4 before closing or reloading.
 
@@ -10,7 +10,9 @@ Add one or more original videos. Check names and numbers with **Edit words**, th
 
 Tap **Make clip**. If **Save or share** is available, tap it and choose **Save Video** on iPhone to add the MP4 to Photos. If sharing is blocked or the menu does not appear, tap **Download MP4**. Open the downloaded video in Files and choose Share, then Save Video. **Open MP4** also opens the video on its own in a new tab. All options use the same full export.
 
-If you close the results, tap **Reopen last export** near the top of the editor. That video reflects the last render. Later edits require a new export. Save your copy before starting another export, refreshing or closing the tab.
+If you close the results, tap **Reopen last export** near the top of the editor. After a change, the button says **Open older MP4**. Tap **Make clip** for a new export with your latest edits.
+
+For fixed and slow zooms, check the zoom count next to **Export** before tapping **Make clip**. The editor checks framing in up to three sampled MP4 frames against the originals. If there is too little detail to confirm a zoom, preview it before saving. Save your copy before starting another export, refreshing or closing the tab.
 
 ## Editing on the timeline
 
