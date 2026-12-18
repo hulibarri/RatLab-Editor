@@ -2,7 +2,7 @@ import './startup.mjs?v=1.6.1'
 import {normalize,revise,painter,loadFonts,timeline} from './captions.mjs?v=1.5'
 import {placement} from './placement.mjs?v=1.3'
 import {project} from './manual.mjs?v=1.5'
-import {loadTitleFonts,drawTitle} from './titles.mjs?v=1.5'
+import {loadTitleFonts,drawTitle} from './titles.mjs?v=1.6.5'
 import {plan} from './pace.mjs'
 
 export function autoSegments(clip){

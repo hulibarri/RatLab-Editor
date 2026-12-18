@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import {drawTitle,styles,fonts,loadTitleFonts} from './titles.mjs'
+import {drawTitle,styles,fonts,animations,loadTitleFonts} from './titles.mjs'
 
-assert.equal(styles.length,10)
-assert.equal(new Set(styles.map(s=>s.id)).size,10)
+assert.equal(styles.length,30)
+assert.equal(new Set(styles.map(s=>s.id)).size,styles.length)
 assert.equal(new Set(fonts.map(f=>f.id)).size,fonts.length)
 assert.ok(styles.every(s=>fonts.some(f=>f.id===s.font)))
 await loadTitleFonts()
@@ -20,7 +20,7 @@ function render(item,progress=.5,w=1080,h=1920){
   for(const name of ['beginPath','rect','roundRect','fill','stroke','clip','translate','scale','rotate','transform','fillRect','strokeText']){
     ctx[name]=(...args)=>{
       assert(args.every(a=>typeof a==='string'||Number.isFinite(a)))
-      ops.push([name,...args])
+      ops.push([name,...args,ctx.globalAlpha])
     }
   }
   const bounds=drawTitle(ctx,w,h,item,progress,2)
@@ -57,4 +57,28 @@ const {bounds}=render(single)
 assert.equal(bounds.x,single.x)
 assert.equal(bounds.y,single.y)
 assert(bounds.width<render({...single,size:1.4}).bounds.width)
-console.log('Ten title templates, six fonts, timing, text wrapping, size and position passed.')
+
+// A preset should always have the same final look with motion disabled.
+// A selected animation can also replace a preset's native entrance.
+for(const {id:style} of styles){
+  const item={text:'Insane Initiation!',style}
+  const settled=render(item,.5)
+  assert.deepEqual(render({...item,animation:'auto'},.5),settled)
+  for(const [animation] of animations){
+    const custom={...item,animation}
+    assert.deepEqual(render(custom,.5),settled)
+    if(animation==='still')for(const p of [0,.06,.33,.95,1])assert.deepEqual(render(custom,p),settled)
+    else if(animation!=='auto')assert.deepEqual(render(custom,.05).bounds,settled.bounds)
+  }
+  if(style!=='default')assert.notDeepEqual(render(item,.04),settled)
+}
+for(const style of ['show','cloud','chapter','vlogger','inner','simple']){
+  const item={text:'Flag 🇺🇸\nOpen',style}
+  const early=render(item,.04)
+  assert(early.text.length>0&&early.text.length<9)
+  const middle=render(item,.22)
+  assert.deepEqual(middle,render(item,.22))
+  assert.equal(middle.text.filter(([t])=>t.includes('🇺')).every(([t])=>t==='🇺🇸'),true)
+  assert.deepEqual(middle.bounds,render(item).bounds)
+}
+console.log('All 30 text templates, 8 animation choices, 6 fonts, timing, wrapping and position passed.')

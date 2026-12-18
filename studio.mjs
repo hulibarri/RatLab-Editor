@@ -1,5 +1,5 @@
 import {project,addRange,removeItem,split,zoomAt} from './manual.mjs?v=1.5'
-import {styles,fonts,loadTitleFonts,drawTitle} from './titles.mjs?v=1.5'
+import {styles,fonts,animations,loadTitleFonts,drawTitle} from './titles.mjs?v=1.6.5'
 import {waveform} from './wave.mjs?v=1.6.2'
 import {playbackCache} from './playback.mjs?v=1.6.4'
 import {runAt} from './projection.mjs?v=1.6.4'
@@ -12,7 +12,9 @@ const button=(s,fn)=>{
   el.type='button';el.textContent=s;el.onclick=fn
   return el
 }
-const pressed=(b,on)=>b.setAttribute('aria-pressed',String(on))
+function pressed(b,on){
+  if(b.getAttribute('aria-pressed')!==String(on))b.setAttribute('aria-pressed',String(on))
+}
 const label=item=>item.kind==='caption'?(item.auto?'Follow chin':'Caption position'):
   item.kind==='text'?item.text:(item.ramp?'Slow zoom':'Fixed zoom')+' · '+item.scale.toFixed(2)+'×'
 
@@ -78,7 +80,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
       const visible=model.titles(t,draft?.id)
       if(active(t)&&draft.kind==='text'){
         visible.push({...draft,text:draft.text||'Your text',duration:span(),
-          progress:playing?(t-startTime())/span():.5})
+          progress:playing?(t-startTime())/span():sampleProgress})
       }
       return visible
     }
@@ -185,7 +187,10 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     else controls()
     seek(time)
     updateProps()
-    if(mode==='text')$('styleRail').querySelector('[aria-pressed=true]')?.scrollIntoView({inline:'nearest',block:'nearest'})
+    if(mode==='text'){
+      if(state.a!==to.at(-1).a||state.b!==to.at(-1).b)setTextTiming(true)
+      revealChoice()
+    }
   }
   function rememberSelection(){
     if(draft)remember()
@@ -234,7 +239,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     resize()
     seek(clip?model.toTime(clip,clip.segments[0][0])??0:time)
     controls()
-    loadTitleFonts().then(()=>{gallery();draw()}).catch(e=>toast(e.message))
+    loadTitleFonts().then(()=>{if(openNow){if(mode==='text')gallery();draw()}}).catch(e=>toast(e.message))
     if(clip)play()
     $('finishEdit').focus({preventScroll:true})
   }
@@ -243,6 +248,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     pendingScrub=null
     pause()
     endTool()
+    stopGallery()
     openNow=false;drag=null;activeClip=null;part=null;sourceUrl=null;joined=false;mapped=null
     cancelAnimationFrame(raf)
     releaseFrame()
@@ -334,6 +340,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     $('playIcon').setAttribute('d',playing?'M6 5h4v14H6zM14 5h4v14h-4z':'m7 4 13 8-13 8Z')
   }
   function pause(){
+    stopSample()
     playing=false
     cancelAnimationFrame(raf)
     if(!v.paused)v.pause()
@@ -388,6 +395,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     if(time>=stopAt-.01)seek(draft?startTime():0)
     if(cache.job?.url&&sourceUrl!==cache.job.url)position(time,true)
     finishScrub()
+    stopSample()
     playing=true;playerIcon();resume()
     raf=requestAnimationFrame(tick)
   }
@@ -518,9 +526,21 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     endTool();history.record(prev);a=b=null;rebuild(target,true)
     toast('Section deleted. Tap Undo to restore.')
   }
+  function setTextTiming(show){
+    $('timeControls').hidden=$('rangeControls').hidden=!show
+    $('textTiming').setAttribute('aria-expanded',String(show))
+    modal.classList.toggle('browseText',!show)
+  }
+  $('textTiming').onclick=()=>{
+    setTextTiming($('timeControls').hidden)
+    revealChoice()
+  }
   function panel(name){
     mode=name
     if(!name)draft=null
+    modal.classList.toggle('editingText',name==='text')
+    $('textTiming').hidden=name!=='text'
+    setTextTiming(name!=='text')
     $('baseTools').hidden=!!name
     $('properties').hidden=!name
     for(const id of ['zoom','caption','text'])$(id+'Fields').hidden=name!==id
@@ -532,6 +552,11 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     remove.textContent=name==='text'?'Delete text':name==='zoom'?'Delete zoom':'Delete position'
     $('abandon').textContent=name==='list'?'Back':'Cancel'
     modal.querySelector('.propBody').scrollTop=0
+    stopGallery()
+    if(name==='text'){
+      if(!$('styleRail').children.length)gallery()
+      textPane('styleRail')
+    }
     controls()
   }
   function updateProps(){
@@ -551,34 +576,125 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
       $('captionHelp').textContent=(draft.auto?'Follow chin':'Fixed position')+' · '+scope+'. '+instruction
     }
     if(mode==='text'){
-      $('textFields').querySelector('p').textContent='Text covers '+scope+'. Drag the text to move it.'
-      $('textFont').value=draft.font
+      $('textFields').querySelector('p').textContent=scope[0].toUpperCase()+scope.slice(1)+' · Drag text on the video to move it.'
+      $('titleWords').classList.toggle('multi',draft.text.includes('\n'))
       $('textSize').value=draft.size
+      $('sizeValue').value=Math.round(draft.size*100)+'%'
       $('applyEdit').disabled=!draft.text.trim()
-      for(const el of $('styleRail').children)pressed(el,el.dataset.style===draft.style)
+      for(const [id,key] of [['styleRail','style'],['textFont','font'],['motionGrid','animation']]){
+        for(const el of $(id).children)pressed(el,el.dataset[key]===(draft[key]||'auto'))
+      }
     }
     draw()
   }
+  // Audition the title on the current frame without moving the playhead.
+  // Replay uses the real selection and original audio instead.
+  const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
+  let sampleProgress=.5,sampleFrame=0
+  function stopSample(){
+    cancelAnimationFrame(sampleFrame)
+    sampleFrame=0;sampleProgress=.5
+  }
+  function audition(props){
+    pause()
+    if(!active(frameTime(time)))seek((startTime()+endTime())/2)
+    change(props)
+    if(draft.animation==='still'||reduceMotion.matches)return
+    const began=performance.now(),duration=span()
+    function preview(now){
+      const elapsed=(now-began)/1000
+      if(elapsed>=Math.min(.5*duration,.85))stopSample()
+      else{
+        sampleProgress=Math.max(0,elapsed/duration)
+        sampleFrame=requestAnimationFrame(preview)
+      }
+      draw()
+    }
+    sampleFrame=requestAnimationFrame(preview)
+  }
+  $('replayText').onclick=()=>{seek(startTime());play()}
+
+  const pane=modal.querySelector('.textPane')
+  const tabs=modal.querySelectorAll('[data-pane]')
+  function revealChoice(){
+    const selected=pane.querySelector(':scope > :not([hidden]) [aria-pressed=true]')
+    if(!selected)return
+    const top=selected.offsetTop-(selected.parentElement.id==='textFont'?43:0)
+    const bottom=selected.offsetTop+selected.offsetHeight
+    if(top<pane.scrollTop)pane.scrollTop=top
+    else if(bottom>pane.scrollTop+pane.clientHeight)pane.scrollTop=bottom-pane.clientHeight
+  }
+  function textPane(id){
+    for(const tab of tabs){
+      const on=tab.dataset.pane===id
+      pressed(tab,on)
+      $(tab.dataset.pane).hidden=!on
+    }
+    pane.scrollTop=0
+    updateProps();revealChoice()
+    stopGallery()
+    if(id==='styleRail'&&!reduceMotion.matches)galleryClock=setInterval(animateCards,80)
+  }
+  for(const tab of tabs)tab.onclick=()=>textPane(tab.dataset.pane)
+
+  // Only animate one visible row at a time. Keep the decoder and canvas
+  // free for playback, dragging, text entry and the large title preview.
+  let galleryClock=0,cycle=0
+  const cards=[]
+  function paintCard(card,p=.5){
+    const {ctx,item}=card,{width,height}=ctx.canvas
+    ctx.clearRect(0,0,width,height)
+    drawTitle(ctx,width,height,item,p,2)
+    card.moving=p!==.5
+  }
+  function stopGallery(){
+    clearInterval(galleryClock);galleryClock=0;cycle=0
+    for(const card of cards)if(card.moving)paintCard(card)
+  }
+  function animateCards(){
+    if(document.hidden||playing||sampleFrame||drag||document.activeElement===$('titleWords')||reduceMotion.matches){
+      for(const card of cards)if(card.moving)paintCard(card)
+      cycle=0;return
+    }
+    const n=cycle++
+    if(n%20<9)return
+    const visible=cards.filter(({el})=>el.offsetTop+el.offsetHeight>pane.scrollTop&&
+      el.offsetTop<pane.scrollTop+pane.clientHeight)
+    const row=Math.floor(n/20)%Math.max(1,Math.ceil(visible.length/4))
+    const active=visible.slice(row*4,row*4+4)
+    for(const card of cards){
+      if(active.includes(card))paintCard(card,n%20===19 ? .5 : (n%20-8)/23)
+      else if(card.moving)paintCard(card)
+    }
+  }
   function gallery(){
     const rail=$('styleRail')
-    rail.replaceChildren()
+    rail.replaceChildren();cards.length=0
     for(const style of styles){
-      const el=button(style.label,()=>{
-        if(draft.style!==style.id||draft.font!==style.font)remember()
-        draft.style=style.id;draft.font=style.font
-        updateProps()
-        el.scrollIntoView({block:'nearest',inline:'nearest'})
-      })
+      const el=button('',()=>audition({style:style.id,font:style.font}))
+      el.dataset.style=style.id
+      el.setAttribute('aria-label',style.label)
+      el.title=style.label
       const c=document.createElement('canvas')
-      c.width=240;c.height=99
+      c.width=256;c.height=160
       c.setAttribute('aria-hidden','true')
-      drawTitle(c.getContext('2d'),c.width,c.height,{thumbnail:true,text:'Rat Lab',style:style.id,font:style.font,x:.5,y:.5,size:1.5},.5)
-      el.prepend(c);el.dataset.style=style.id
-      rail.append(el)
+      const item={thumbnail:true,text:style.sample||style.label,style:style.id,font:style.font,x:.5,y:.5,size:1.6}
+      const card={el,item,ctx:c.getContext('2d')}
+      paintCard(card);cards.push(card)
+      el.append(c);rail.append(el)
     }
-    if(mode==='text')updateProps()
+    if(mode==='text'){updateProps();revealChoice()}
   }
-  for(const font of fonts)$('textFont').add(new Option(font.label,font.id))
+  for(const font of fonts){
+    const el=button(font.label,()=>change({font:font.id}))
+    el.dataset.font=font.id
+    $('textFont').append(el)
+  }
+  for(const [id,name] of animations){
+    const el=button(name,()=>audition({animation:id}))
+    el.dataset.animation=id
+    $('motionGrid').append(el)
+  }
   function edit(kind,existing=null,keepFrame=false){
     pause()
     endTool()
@@ -596,7 +712,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     const p=hits.caption||{x:.5,y:.43}
     const defaults={
       zoom:{ramp:false,x:.5,y:.35,scale:1.35},
-      text:{text:'',style:styles[0].id,font:styles[0].font,x:.5,y:.19,size:1},
+      text:{text:'',animation:'auto',style:styles[0].id,font:styles[0].font,x:.5,y:.19,size:1},
       caption:{auto:true,x:p.x,y:p.y}
     }
     if(!existing&&kind==='caption'){
@@ -619,12 +735,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
         target=cue?(Math.max(cue[0],start)+Math.min(cue[1],end))/2:start
       }
     }
-    if(kind==='text'){
-      $('titleWords').value=draft.text
-      if(!$('styleRail').children.length)gallery()
-      const selected=[...$('styleRail').children].find(el=>el.dataset.style===draft.style)
-      $('styleRail').scrollLeft=selected?Math.max(0,selected.offsetLeft-$('styleRail').offsetLeft-8):0
-    }
+    if(kind==='text')$('titleWords').value=draft.text
     seek(target)
     updateProps()
   }
@@ -693,6 +804,8 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
   $('slowZoom').onclick=()=>change({ramp:true},endTime())
   $('fixedZoom').onclick=()=>change({ramp:false},(startTime()+endTime())/2)
   $('titleWords').oninput=e=>{
+    pause()
+    if(!active(frameTime(time)))seek((startTime()+endTime())/2)
     remember(draftState(),'words')
     draft.text=e.target.value;updateProps()
   }
@@ -700,7 +813,6 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     remember(draftState(),'size')
     draft.size=Number(e.target.value);updateProps()
   }
-  $('textFont').onchange=e=>change({font:e.target.value})
   $('autoPos').onclick=()=>change({auto:true})
   $('customPos').onclick=()=>{
     const point=draft.auto&&hits.caption||draft

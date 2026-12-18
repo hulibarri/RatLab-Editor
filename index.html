@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="RL Editor">
-<link rel="manifest" href="manifest.webmanifest?v=1.6.4">
+<link rel="manifest" href="manifest.webmanifest?v=1.6.5">
 <link rel="icon" href="favicon-32.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1.3">
 <style>
@@ -146,14 +146,14 @@
   [hidden] { display: none !important; }
 </style>
 <link rel="stylesheet" href="editor.css?v=1.5">
-<link rel="stylesheet" href="studio.css?v=1.6.2">
+<link rel="stylesheet" href="studio.css?v=1.6.5">
 </head>
 <body>
 <div class="wrap">
   <header>
     <div class="brand">
       <img src="wordmark.webp" alt="RatLab">
-      <h1>Editor</h1><span class="build">1.6.4</span>
+      <h1>Editor</h1><span class="build">1.6.5</span>
     </div>
     <div class="headActions">
       <button class="icon-btn" id="undoProject" aria-label="Undo" title="Undo" disabled><svg viewBox="0 0 24 24"><path d="M8 4 3 9l5 5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
@@ -288,7 +288,7 @@
     <button id="endEdge" aria-label="Go to end"><svg viewBox="0 0 24 24"><path d="M19 5v14M5 5l10 7-10 7Z"/></svg></button>
     <label class="timeEntry"><input id="gotoTime" type="text" inputmode="decimal" aria-label="Go to second" enterkeyhint="done" autocomplete="off"><span id="totalSec"></span></label>
   </div>
-  <div class="timelineZoom">
+  <div class="timelineZoom" id="timeControls">
     <div class="waveTools">
       <span id="waveHint">Pinch to zoom</span>
       <button id="lessDetail" aria-label="Zoom out on timeline" disabled>−</button>
@@ -298,7 +298,7 @@
     </div>
     <div id="wave"></div>
   </div>
-  <div class="marks">
+  <div class="marks" id="rangeControls">
     <button id="markA" aria-pressed="false"><b>A</b><span>Start</span></button>
     <button id="markB" aria-pressed="false"><b>B</b><span>End</span></button>
     <button id="clearMarks">Clear</button>
@@ -315,7 +315,9 @@
     <div class="helper"><span id="instructions"></span><button id="showLayers" hidden>Edits</button></div>
   </div>
   <div id="properties" hidden>
-    <div class="propHeader"><button id="abandon">Cancel</button><strong id="propertyName"></strong><button id="removeLayer" hidden>Delete text</button><button class="save" id="applyEdit">Apply</button></div>
+    <div class="propHeader"><button id="abandon">Cancel</button>
+      <button id="textTiming" aria-expanded="false" aria-controls="timeControls rangeControls" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Timing</button>
+      <strong id="propertyName"></strong><button id="removeLayer" hidden>Delete text</button><button class="save" id="applyEdit">Apply</button></div>
     <div class="propBody">
       <div id="zoomFields" hidden>
         <div class="choice"><button id="fixedZoom">Fixed zoom</button><button id="slowZoom">Slow zoom</button></div>
@@ -324,11 +326,21 @@
       </div>
       <div id="textFields" hidden>
         <textarea id="titleWords" placeholder="Type your text" aria-label="On screen text" maxlength="96" rows="1"></textarea>
-        <div id="styleRail" aria-label="Text styles"></div>
-        <div class="textFormat"><select id="textFont" aria-label="Font"></select>
-          <label class="adjust">Size<input aria-label="Text size" type="range" id="textSize" min=".65" max="1.6" step=".05"></label>
+        <div class="textModes" role="group" aria-label="Text tools">
+          <button data-pane="styleRail" aria-pressed="true">Templates</button>
+          <button data-pane="typeControls" aria-pressed="false">Font &amp; size</button>
+          <button data-pane="motionGrid" aria-pressed="false">Animation</button>
+          <button id="replayText" aria-label="Replay text" title="Play from the start of this text"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg>Replay</button>
         </div>
-        <p>Swipe through 10 styles. Drag text on the video to move it.</p>
+        <div class="textPane">
+          <div id="styleRail" role="group" aria-label="Text templates"></div>
+          <div id="typeControls" hidden>
+            <label class="adjust">Size<input aria-label="Text size" type="range" id="textSize" min=".65" max="1.6" step=".05"><output id="sizeValue" for="textSize"></output></label>
+            <div id="textFont" role="group" aria-label="Font"></div>
+          </div>
+          <div id="motionGrid" role="group" aria-label="Animation options" hidden></div>
+        </div>
+        <p>Drag the text on your video to move it.</p>
       </div>
       <div id="captionFields" hidden>
         <div class="choice"><button id="autoPos">Follow chin</button><button id="customPos">Fixed position</button></div>
@@ -414,16 +426,20 @@
 <script type="module">
 import * as MB from './lib/mediabunny.min.mjs?v=1.66.5';
 
-import {autoSegments,captions} from './editor.mjs?v=1.6.2';
+import {autoSegments,captions} from './editor.mjs?v=1.6.5';
 import {detectFaces} from './face.mjs?v=1.4';
 import {applyCuts} from './cuts.mjs?v=1.5';
 import {verifyCaptions} from './verify.mjs?v=1.3';
-import {studio} from './studio.mjs?v=1.6.4';
+import {studio} from './studio.mjs?v=1.6.5';
 import {audioCodec,renderPreview} from './preview.mjs?v=1.6.4';
 import {projectHistory} from './history.mjs?v=1.6.2';
 import {makeMP4,exportControls} from './export.mjs?v=1.6.3';
-const VERSION = '1.6.4';
+const VERSION = '1.6.5';
 const NEWS = {
+  '1.6.5': [
+    'In Edit video, tap Text to try 20 new templates. Tap a style to see it on your shot, then drag the text into place.',
+    'Tap Timing to set the start and end. Choose a font, size and animation. Tap Replay to watch, then Apply to keep it.',
+  ],
   '1.6.4': [
     'Press Play right after a delete. The editor reuses your existing preview while it joins the cut.',
     'Make another cut or undo straight away. Your final MP4 still uses the original videos.',

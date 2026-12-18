@@ -1,3 +1,6 @@
+import {templates,entranceProgress,enter,paintTemplate} from './templates.mjs?v=1.6.5'
+export {animations} from './templates.mjs?v=1.6.5'
+
 // Title positions use normalized frame coordinates. Animation time is relative
 // to the selected range so scrubbing and encoding produce the same frame.
 export const fonts = [
@@ -9,6 +12,7 @@ export const fonts = [
   {id:'mono', label:'Monospace'}
 ]
 export const styles = [
+  ...templates,
   {id:'punch', label:'Punch', font:'caption'},
   {id:'flash', label:'Flash', font:'anton'},
   {id:'headline', label:'Headline', font:'anton'},
@@ -48,7 +52,8 @@ const unit=100
 
 // Measure at one reference size. The same wrap and line breaks work at any
 // video resolution. Reserve room for decoration, italic overhang and motion.
-function layout(ctx,text,aspect,size,kind,thumbnail){
+function layout(ctx,text,aspect,size,style,thumbnail){
+  const kind=style.id
   const key=JSON.stringify([ctx.font,text,aspect,size,kind,thumbnail])
   if(layouts.has(key))return layouts.get(key)
   const wanted=Math.min(1,(thumbnail?3.2:1.65)/aspect)*(thumbnail ? .145 : .095)*size/unit
@@ -58,7 +63,7 @@ function layout(ctx,text,aspect,size,kind,thumbnail){
     let line=''
     for(const word of paragraph.trim().split(/\s+/)){
       const next=line?line+' '+word:word
-      if(line&&ctx.measureText(next).width>limit){rows.push(line);line=word}
+      if(line&&!thumbnail&&ctx.measureText(next).width>limit){rows.push(line);line=word}
       else line=next
     }
     rows.push(line)
@@ -69,18 +74,20 @@ function layout(ctx,text,aspect,size,kind,thumbnail){
     width=Math.max(width,m.width,2*(m.actualBoundingBoxLeft||0),2*(m.actualBoundingBoxRight||0))
     ascent=Math.max(ascent,m.actualBoundingBoxAscent||0)
     descent=Math.max(descent,m.actualBoundingBoxDescent||0)
-    return {row,advance:m.width,chars:letters(row)}
+    const chars=letters(row)
+    return {row,advance:m.width,chars,count:chars.filter(c=>c.trim()).length}
   })
   ascent=ascent||74
   const pitch=Math.max(116,ascent+descent+22)
   const height=pitch*(rows.length-1)+ascent+descent
-  const angle=kind==='stamp'?-.069:kind==='marker'?-.027:0
+  const angle=kind==='stamp'?-.069:kind==='marker'?-.027:style.tilt||0
   const padW=width+100,padH=height+88
   const boxW=padW+Math.abs(Math.sin(angle))*padH
   const boxH=padH+Math.abs(Math.sin(angle))*padW
-  const maxScale=kind==='stamp'?1.17:kind==='punch'?1.07:1
+  const maxScale=kind==='stamp'?1.17:kind==='punch'?1.07:style.intro==='slam'?1.16:1
   const s=Math.min(wanted,.92/(boxW*maxScale),(thumbnail ? .76 : .29)/(aspect*boxH*maxScale))
-  const result={width,height,pitch,lines,ascent,angle,s,boxW:boxW*maxScale,boxH:boxH*maxScale}
+  const count=lines.reduce((n,l)=>n+l.count,0)
+  const result={count,width,height,pitch,lines,ascent,angle,s,boxW:boxW*maxScale,boxH:boxH*maxScale}
   if(layouts.size>=64)layouts.delete(layouts.keys().next().value)
   layouts.set(key,result)
   return result
@@ -95,14 +102,16 @@ function rect(c,w,h,r,fill,stroke,thickness=0){
 }
 
 export function drawTitle(ctx,w,h,item,progress=.5,duration=2){
-  const style=styles.find(s=>s.id===item.style)||styles[0]
+  const style=styles.find(s=>s.id===item.style)||styles.find(s=>s.id==='punch')
   const kind=style.id
   const raw=String(item.text??'').trim()
   if(!raw||!(w>0&&h>0))return null
-  const text=['type','fade','clean','marker'].includes(kind)?raw:raw.toUpperCase()
+  const text=style.mixed||['type','fade','clean','marker'].includes(kind)?raw:raw.toUpperCase()
   const font=Object.hasOwn(families,item.font)?item.font:style.font
   const size=clamp(Number(item.size)||1,.65,1.6)
-  const p=clamp(progress,0,1)
+  const auto=!item.animation||item.animation==='auto'
+  const time=clamp(progress,0,1)
+  const p=auto?time:.5
   const seconds=Math.max(.01,duration)
   const intro=clamp(p/Math.min(.38,.32/seconds),0,1)
   const appear=ease(intro)
@@ -113,7 +122,8 @@ export function drawTitle(ctx,w,h,item,progress=.5,duration=2){
     ctx.textBaseline='alphabetic'
     ctx.font=families[font]
     ctx.lineJoin='round'
-    const {width,height,pitch,lines,ascent,angle,s,boxW,boxH}=layout(ctx,text,w/h,size,kind,!!item.thumbnail)
+    const metrics=layout(ctx,text,w/h,size,style,!!item.thumbnail)
+    const {width,height,pitch,lines,ascent,angle,s,boxW,boxH}=metrics
     const scale=w*s,bw=boxW*scale/w,bh=boxH*scale/h
     const x=clamp(item.x??.5,.028+bw/2,.972-bw/2)
     const y=clamp(item.y??.19,.025+bh/2,.975-bh/2)
@@ -126,6 +136,15 @@ export function drawTitle(ctx,w,h,item,progress=.5,duration=2){
     ctx.scale(scale*zoom,scale*zoom)
     ctx.translate(0,dy)
     ctx.rotate(angle)
+    if(style.intro||!auto){
+      const motion=auto?style.intro:item.animation
+      const t=entranceProgress(motion,time,seconds)
+      enter(ctx,motion,t,boxW,boxH)
+      if(style.intro){
+        paintTemplate(ctx,style,metrics,scale,motion,t)
+        return {x,y,width:bw,height:bh}
+      }
+    }
     let ink='#fff',edge='',weight=0,shadow=false
     const panelW=width+62,panelH=height+45
     switch(kind){
