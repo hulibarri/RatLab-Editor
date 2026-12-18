@@ -9,10 +9,16 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="RL Editor">
-<link rel="manifest" href="manifest.webmanifest?v=1.6.5">
-<link rel="icon" href="favicon-32.png" type="image/png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=1.3">
+<meta name="apple-mobile-web-app-title" content="RatLab Editor">
+<link rel="manifest" href="manifest.webmanifest?v=1.6.6">
+<link rel="icon" href="favicon-32.png?v=1.6.6" sizes="32x32" type="image/png">
+<link rel="icon" href="favicon-64.png?v=1.6.6" sizes="64x64" type="image/png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=1.6.6">
+<meta property="og:title" content="RatLab Editor">
+<meta property="og:image" content="https://hulibarri.github.io/RatLab-Editor/logo.png?v=1.6.6">
+<meta property="og:image:width" content="768">
+<meta property="og:image:height" content="768">
+<meta property="og:image:alt" content="RatLab Editor badge with a cream rat and red play button">
 <style>
   :root {
     --bg: #0b0a08;
@@ -145,15 +151,15 @@
   @media(max-width:350px) { #exportDone .actions .btn { font-size:13px; } }
   [hidden] { display: none !important; }
 </style>
-<link rel="stylesheet" href="editor.css?v=1.5">
+<link rel="stylesheet" href="editor.css?v=1.6.6">
 <link rel="stylesheet" href="studio.css?v=1.6.5">
 </head>
 <body>
 <div class="wrap">
   <header>
     <div class="brand">
-      <img src="wordmark.webp" alt="RatLab">
-      <h1>Editor</h1><span class="build">1.6.5</span>
+      <img class="editorMark" src="icon-192.png?v=1.6.6" width="52" height="52" alt="">
+      <h1><b>RatLab</b> Editor</h1><span class="build">1.6.6</span>
     </div>
     <div class="headActions">
       <button class="icon-btn" id="undoProject" aria-label="Undo" title="Undo" disabled><svg viewBox="0 0 24 24"><path d="M8 4 3 9l5 5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
@@ -175,7 +181,7 @@
     <div class="hero">
       <div><div class="bigTitle">Cut the<br>dead air<span>.</span></div>
       <p>Trim pauses and retakes. Add your own cuts, zooms and text.</p></div>
-      <div class="rat" aria-hidden="true"><img src="rat-cream.webp" alt=""></div>
+      <div class="rat"><img src="icon-512.png?v=1.6.6" width="512" height="512" alt="RatLab Editor"></div>
     </div>
     <button class="btn primary" id="addFirst"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M12 8v8m-4-4h8"/></svg>Add videos</button>
     <p class="local">Your videos stay on this device.</p>
@@ -434,8 +440,12 @@ import {studio} from './studio.mjs?v=1.6.5';
 import {audioCodec,renderPreview} from './preview.mjs?v=1.6.4';
 import {projectHistory} from './history.mjs?v=1.6.2';
 import {makeMP4,exportControls} from './export.mjs?v=1.6.3';
-const VERSION = '1.6.5';
+const VERSION = '1.6.6';
 const NEWS = {
+  '1.6.6': [
+    'Look for the cream rat and red Editor badge on the site and your Home Screen.',
+    'If your iPhone still shows the old icon, open this version in Safari and choose Share, then Add to Home Screen.',
+  ],
   '1.6.5': [
     'In Edit video, tap Text to try 20 new templates. Tap a style to see it on your shot, then drag the text into place.',
     'Tap Timing to set the start and end. Choose a font, size and animation. Tap Replay to watch, then Apply to keep it.',

@@ -1,6 +1,6 @@
 # RatLab Editor
 
-[Open RatLab Editor](https://hulibarri.github.io/RatLab-Editor/?v=1.6.5)
+[Open RatLab Editor](https://hulibarri.github.io/RatLab-Editor/?v=1.6.6)
 
 Add one or more original videos. Check names and numbers with **Edit words**, then tap **Edit video**. Tap **Done** to return to the clips and **Make clip** to export. Clips, edit history and video previews live in the current tab. Save your MP4 before closing or reloading.
 

@@ -8,18 +8,32 @@ button,input,summary,textarea{touch-action:manipulation}
 body:has(.sheet-bg.open){overflow:hidden}
 .wrap{max-width:636px;padding-inline:20px}
 header{padding:20px 0 14px;margin-bottom:16px;border-bottom:1px solid var(--line)}
-.brand{gap:13px}.brand img{width:94px;height:auto;border-radius:0}
+.brand{gap:10px}
+header .brand img.editorMark{width:52px;height:52px;border-radius:50%;flex:none}
+.wrap:has(#emptyState:not([hidden])) .editorMark{display:none}
 .brand h1,h2,.bigTitle,.sheet h3,.totals .big{font-family:Archivo,sans-serif;font-stretch:125%;font-weight:900}
-.brand h1{display:flex;font-size:17px;align-items:center;gap:12px;letter-spacing:-.04em;text-transform:uppercase}
-.brand h1:before{content:"";width:3.5px;height:24px;transform:skewX(-14deg);background:var(--accent)}
+.brand h1{display:flex;font-size:clamp(14px,4.05vw,19px);align-items:center;gap:9px;letter-spacing:-.04em;text-transform:uppercase}
+.brand h1 b{font-weight:inherit;display:flex;align-items:center;gap:9px;color:var(--text)}
+.brand h1 b:after{content:"";width:3.5px;height:1.23em;transform:skewX(-14deg);background:var(--accent)}
+.wrap:has(#emptyState[hidden]) .brand h1{display:block;line-height:1;font-size:16px}
+.wrap:has(#emptyState[hidden]) .brand h1 b{margin-bottom:4px}
+.wrap:has(#emptyState[hidden]) .brand h1 b:after{display:none}
+@media(max-width:375px){
+ header .brand img.editorMark{width:45px;height:45px}
+ .wrap:has(#emptyState[hidden]) .brand h1{font-size:14px}
+ .wrap header .brand h1{font-size:clamp(12px,3.95vw,15px);gap:6px}
+ .brand h1 b{gap:6px}
+}
 .icon-btn{border-radius:50%}
 .drop{margin:0;text-align:left;background:none;border:none;padding:0}
 .hero{display:flex;align-items:center;justify-content:space-between;padding:10px 0 20px;gap:10px}
 .bigTitle{font-size:clamp(28px,8.7vw,53px);line-height:.97;text-transform:uppercase;letter-spacing:-.055em}
+.hero>div:first-child{flex:1;min-width:0;container-type:inline-size}
+@supports (font-size:1cqi){.bigTitle{font-size:min(15.5cqi,53px)}}
 .bigTitle span{color:var(--accent)}
 .hero p{max-width:244px;line-height:1.45;margin-top:12px;font-size:clamp(13px,3.65vw,16px);text-wrap:balance}
-.rat{width:30%;flex:none;aspect-ratio:1;overflow:hidden;border-radius:50%;transform:rotate(-7deg)}
-.rat img{width:100%;height:auto;display:block}
+.rat{width:36%;flex:none;aspect-ratio:1}
+.rat img{width:100%;height:auto;display:block;border-radius:50%}
 #addFirst,#applyWords{width:100%;font-weight:760;font-size:17px;min-height:55px;border-radius:14px}
 .drop .local{font-size:12px;text-align:center;margin-top:8px}
 .btn{font-size:15px;text-decoration:none;color:var(--text);transition:transform .12s ease,background .12s}
@@ -66,8 +80,7 @@ input[role=switch]:checked{background:var(--accent)}input[role=switch]:checked:b
  .wrap{padding-inline:14px}.ccDetail .hint{font-size:11px}.captionRow{gap:9px}.wordSample{min-width:43px}
  .clip-actions .btn{padding-inline:9px}.dock .btn.primary{min-width:110px;padding-inline:12px}
 }
-@media(min-width:700px){header{margin-top:12px}.hero{padding:16px 0 24px}.rat{width:27%}.hero p{max-width:320px}h2{margin-top:26px}.drop .local{font-size:13px}}
-.rat img{transform:scale(1.036);transform-origin:50% 0}
+@media(min-width:700px){header{margin-top:12px}.hero{padding:16px 0 24px}.rat{width:34%}.hero p{max-width:320px}h2{margin-top:26px}.drop .local{font-size:13px}}
 
 .brand .build{font-size:11px;letter-spacing:.02em;color:var(--muted);align-self:center}
 .rule{border-bottom:1px solid var(--line);padding:13px 0}
@@ -75,4 +88,4 @@ input[role=switch]:checked{background:var(--accent)}input[role=switch]:checked:b
 .clipNote{margin:0 0 10px;line-height:1.45}
 .clipNote .btn{margin-left:6px}
 .cc{line-height:1.4}
-@media(max-width:355px){.brand{gap:7px}.brand h1{gap:7px;font-size:15px}.brand img{width:78px}}
+@media(max-width:355px){.brand{gap:7px}.brand h1{gap:7px;font-size:15px}}
