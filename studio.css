@@ -149,6 +149,12 @@
 .marks .on:after{content:"×";font-size:15px;color:#ff918a;line-height:1}
 .marks .on{gap:4px;touch-action:manipulation}
 .marks button{touch-action:manipulation}
+#cutActions{grid-template-columns:1fr 1fr minmax(82px,1.15fr) 42px}
+#cutA,#cutB{font-size:14px;font-weight:750;background:var(--text);color:var(--bg)}
+#cutActions button:active:not(:disabled){background:#d81e25;color:#fff}
+#closeCut{background:var(--panel);border:1px solid var(--line)}
+.cutInfo{display:flex;flex-direction:column;justify-content:center;align-items:center;font-size:11px;color:var(--muted);line-height:1.35}
+#cutTime{color:var(--text);font-size:14px;font-variant-numeric:tabular-nums}
 @media(max-width:365px){.marks .on:after{font-size:12px}.marks .on{gap:2px}}
 @media(max-width:335px){.marks .on:after{display:none}}
 

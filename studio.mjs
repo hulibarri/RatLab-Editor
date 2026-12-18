@@ -1,6 +1,6 @@
 import {project,addRange,removeItem,split,zoomAt} from './manual.mjs?v=1.5'
 import {styles,fonts,animations,loadTitleFonts,drawTitle} from './titles.mjs?v=1.6.5'
-import {waveform} from './wave.mjs?v=1.6.2'
+import {waveform} from './wave.mjs?v=1.6.8'
 import {playbackCache} from './playback.mjs?v=1.6.4'
 import {runAt} from './projection.mjs?v=1.6.4'
 
@@ -120,7 +120,9 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
       status(job)
     }finally{preparing=false}
   }
-  const wave=waveform($('wave'),{seek:t=>seek(t,true),mark,unmark,onZoom(scale,limit){
+  const cutActions=$('cutActions')
+  let cutTime=null,cutFocus=null
+  const wave=waveform($('wave'),{seek:t=>seek(t,true),mark,unmark,onCut:cutActions?chooseCut:null,onZoom(scale,limit){
     magnification=scale
     $('detailValue').value=Number(scale.toFixed(scale<10?1:0))+'×'
     $('fitWave').disabled=$('lessDetail').disabled=scale<=1
@@ -244,6 +246,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     $('finishEdit').focus({preventScroll:true})
   }
   function close(){
+    dismissCut()
     wave.cancelGesture()
     pendingScrub=null
     pause()
@@ -332,6 +335,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
       Math.max(part.from,Math.min(part.source,part.to-.001))
   }
   function seek(t,scrubbing=false){
+    dismissCut()
     pause()
     position(t,true,scrubbing)
   }
@@ -389,6 +393,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     if(playing)raf=requestAnimationFrame(tick)
   }
   function play(){
+    dismissCut()
     if(playing){pause();draw();return}
     stopAt=draft?endTime():model.duration
     if(draft&&(time<startTime()||time>=stopAt-.04))seek(startTime())
@@ -429,6 +434,49 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     const right=marks.findIndex(t=>t>here+.0001)
     const k=right>0?right:marks.length-1
     return [marks[k-1],marks[k]]
+  }
+  // Preview the cut immediately. Only assigning a flag should add an undo
+  // step. Never read the rounded time label back into the selection.
+  function dismissCut(){
+    if(cutTime===null)return
+    cutTime=null
+    cutActions.hidden=true
+    $('markControls').hidden=false
+    cutFocus?.focus({preventScroll:true})
+    cutFocus=null
+  }
+  function chooseCut({time:t,kind},keyboard=false){
+    seek(t)
+    cutTime=t
+    const join=kind==='boundary'&&model.parts.some((p,i)=>i>0&&
+      Math.abs(p.start-t)<1e-7&&p.clip!==model.parts[i-1].clip)
+    $('cutKind').textContent=kind==='auto'?'Auto cut':join?'Clip join':'Manual cut'
+    $('cutTime').textContent=sec(t)+'s'
+    for(const [side,point] of [['a',a],['b',b]]){
+      const letter=side.toUpperCase(),btn=$('cut'+letter)
+      const same=point!==null&&Math.abs(point-t)<1e-7
+      btn.textContent=(same?'Clear ':'Set ')+letter
+      // Reject a reversed or too short range instead of silently moving
+      // the requested cut or discarding its other endpoint.
+      btn.disabled=!same&&(side==='a'?(b??model.duration)-t:t-(a??0))<.05-1e-7
+      btn.onclick=()=>{
+        if(cutTime!==t)return
+        if(same)unmark(side)
+        else mark(side,t)
+      }
+    }
+    $('markControls').hidden=true
+    cutActions.hidden=false
+    if(keyboard){
+      cutFocus=document.activeElement
+      cutActions.querySelector('button:enabled').focus({preventScroll:true})
+    }
+  }
+  if(cutActions){
+    $('closeCut').onclick=dismissCut
+    modal.addEventListener('pointerdown',e=>{
+      if(cutTime!==null&&!cutActions.contains(e.target))dismissCut()
+    },true)
   }
   function mark(side,t,first=true){
     const left=side==='a'
@@ -484,7 +532,9 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     $('instructions').textContent=selected?sec(b-a)+'s selected. Tap a flag to clear it or drag to move it.':
       a!==null?'Tap B to set the end. Tap A again to clear it.':
       b!==null?'Tap A to set the start. Tap B again to clear it.':
-      'Hold the waveform and slide to scrub. Tap A and B to select a section.'
+      model.parts.length>1||model.boundaries.length>2?
+        'Tap a triangle or line to set A or B. Hold and slide to scrub.':
+        'Hold and slide to scrub. Tap A and B to select a section.'
     const row=$('sections')
     row.hidden=model.boundaries.length<=2
     if(!row.hidden){
@@ -527,6 +577,7 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
     toast('Section deleted. Tap Undo to restore.')
   }
   function setTextTiming(show){
+    dismissCut()
     $('timeControls').hidden=$('rangeControls').hidden=!show
     $('textTiming').setAttribute('aria-expanded',String(show))
     modal.classList.toggle('browseText',!show)
@@ -922,7 +973,8 @@ export function studio({encode,history,clips,cc,refresh,toast,openSheet,closeShe
       removeLayer(draft)
     }else if(e.key==='Escape'){
       e.preventDefault()
-      if(mode)$('abandon').click()
+      if(cutTime!==null)dismissCut()
+      else if(mode)$('abandon').click()
       else close()
     }
   }

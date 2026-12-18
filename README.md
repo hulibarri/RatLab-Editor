@@ -1,6 +1,6 @@
 # RatLab Editor
 
-[Open RatLab Editor](https://hulibarri.github.io/RatLab-Editor/?v=1.6.7)
+[Open RatLab Editor](https://hulibarri.github.io/RatLab-Editor/?v=1.6.8)
 
 Add one or more original videos. Check names and numbers with **Edit words**, then tap **Edit video**. Tap **Done** to return to the clips and **Make clip** to export. Clips, edit history and video previews live in the current tab. Save your MP4 before closing or reloading.
 
@@ -16,7 +16,9 @@ For fixed and slow zooms, check the zoom count next to **Export** before tapping
 
 ## Editing on the timeline
 
-Pinch the waveform or tap **+** to see smaller time intervals. The magnified view can show as little as half a second. Swipe the waveform to pan, drag the cream playhead to scrub or drag the small bar below to move farther. Tap **Fit** to see the whole cut. Small triangles mark automatic cuts. Timeline magnification only changes your view.
+Tap a triangle for an automatic cut or a white line for a clip join, split or manual cut. Choose **Set A** or **Set B** below the waveform to put that point exactly on the cut. This also works inside Zoom, Captions and Text timing. Tap **×** to dismiss the choices without changing your marks. If a choice is dimmed, keep A at least 0.05 seconds before B. When the timeline slider has focus, Alt with the left or right arrow selects the previous or next visible cut.
+
+Pinch the waveform or tap **+** to separate nearby markers. The magnified view can show as little as half a second. Swipe the waveform to pan, drag the cream playhead to scrub or drag the small bar below to move farther. Tap **Fit** to see the whole cut. Timeline magnification only changes your view.
 
 1. Hold the waveform to jump to that time. Slide your finger left or right to scrub and lift to stay on that frame. You can also tap or type a time in seconds. The arrows move by 0.05 seconds. Tap **A** at the start, move to the end, then tap **B**. Tap either selected button or its red flag to clear just that point. Drag a flag to move it. **Clear** removes both. Undo and Redo restore the markers.
 2. Tap **Split** to divide the timeline at the playhead. Tap a numbered part to select it. **Delete** removes the selected video, audio and caption words together. Undo and Redo also restore your A and B marks.

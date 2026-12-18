@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {refreshLegacyShell} from './startup.mjs'
 import {waveform,windowAt} from './wave.mjs'
+import {project as timeline} from './manual.mjs'
 
 assert.deepEqual(windowAt(40,4,20,.5),{zoom:4,max:80,span:10,left:15})
 assert.equal(windowAt(40,4,1,.5).left,0)
@@ -12,11 +13,11 @@ assert.equal(windowAt(.4,12,.2,.5).zoom,1)
 // The 336 px canvas has a usable timeline spanning x=8 to x=328.
 const ticks=[],notches=[],splits=[],ctx={fillText(t){ticks.push(t)}}
 for(const name of ['setTransform','clearRect','fillRect','beginPath','roundRect',
-                    'fill','moveTo','lineTo','strokeRect']){
+                    'fill','moveTo','lineTo','closePath','stroke','strokeRect']){
   ctx[name]=(...args)=>{
     assert(args.every(Number.isFinite),name)
     if(name==='clearRect')notches.length=splits.length=0
-    if(name==='moveTo'&&args[1]===23)notches.push(args[0]+2)
+    if(name==='moveTo'&&args[1]===30)notches.push(args[0])
     if(name==='fillRect'&&args[1]===21&&args[2]===5)splits.push(args[0]+2.5)
   }
 }
@@ -51,9 +52,9 @@ const wave=waveform(root,{
   onZoom(s,m){scale=s;max=m}
 })
 const box=root.children[0],[canvas,input]=box.children
-function pointer(phase,x,y=43,id=1,pointerType='mouse'){
+function pointer(phase,x,y=43,id=1,pointerType='mouse',target=canvas){
   const type='pointer'+phase
-  canvas['on'+type]({type,clientX:x,clientY:y,pointerId:id,pointerType,button:0,preventDefault(){}})
+  target['on'+type]({type,clientX:x,clientY:y,pointerId:id,pointerType,button:0,preventDefault(){}})
 }
 function tap(x,y){pointer('down',x,y);pointer('up',x,y)}
 function drag(x,to,y){pointer('down',x,y);pointer('move',to,y);pointer('up',to,y)}
@@ -145,6 +146,9 @@ wave.update(project,time=5)
 tap(168);near(5)
 input.onkeydown({key:'ArrowRight',preventDefault(){},stopPropagation(){}})
 near(5.01)
+// Without a cut picker, Alt still leaves the regular seek behavior intact.
+input.onkeydown({key:'ArrowLeft',altKey:true,preventDefault(){},stopPropagation(){}})
+near(5)
 wave.fit()
 
 // A trackpad pinch must preserve the time under the cursor.
@@ -223,6 +227,98 @@ pointer('down',88);advance(230);near(10)
 pointer('move',168);pointer('up',168);near(20)
 pointer('down',208);wave.destroy();advance(500);near(20)
 assert.equal(timers.size,0)
+
+// A quick tap selects a drawn cut at the exact timeline time. No selection
+// is committed until the editor asks which end to use.
+{
+  const model=timeline([
+    {segments:[[0,16.124375],[17,17.3],[18,21.875625]],edits:[{kind:'split',from:20.65321}]},
+    {segments:[[0,19.7]]}
+  ])
+  const [,first,second,join]=model.parts
+  const split=model.boundaries[1]
+  const host=new Element(),cuts=[],jumps=[],cleared=[],keys=[]
+  const picker=waveform(host,{
+    onCut({kind,time},keyboard){(keyboard?keys:cuts).push([kind,time])},
+    seek(t){jumps.push(t)},
+    mark(){assert.fail('A quick tap must not drag a flag')},
+    unmark(key){cleared.push(key)}
+  })
+  const [area,position]=host.children[0].children
+  const touch=(phase,x,y,id=1)=>pointer(phase,x,y,id,'touch',area)
+  function quick(x,y){touch('down',x,y);touch('up',x,y)}
+  function alt(key){position.onkeydown({key,altKey:true,preventDefault(){},stopPropagation(){}})}
+  picker.update(model,20)
+  assert.equal(notches.length,1)
+  assert.equal(splits.length,2)
+  // The second auto cut is too close to draw at Fit. Even a tap at
+  // its location must pick the first, visible triangle.
+  const nearHidden=8+second.start/model.duration*320
+  touch('down',nearHidden,24)
+  touch('move',nearHidden+3,27)
+  assert.deepEqual(cuts,[])
+  touch('up',nearHidden+3,27)
+  quick(splits[0]+2,25)
+  quick(splits[1]-2,57)
+  assert.deepEqual(cuts.splice(0),[['auto',first.start],['boundary',split],['boundary',join.start]])
+  assert.deepEqual(jumps,[])
+  quick(notches[0],55) // Below a triangle the waveform still seeks normally.
+  quick(248,24)
+  assert.equal(jumps.length,2)
+  jumps.length=0
+
+  // At Fit the next visible cut after the first triangle is the split.
+  // At higher zoom a second triangle is visible in between.
+  position.onfocus()
+  picker.update(model,first.start)
+  alt('ArrowLeft');alt('ArrowRight')
+  picker.update(model,20)
+  alt('ArrowLeft');alt('ArrowRight')
+  assert.deepEqual(keys.splice(0),[['boundary',split],['boundary',split],['boundary',join.start]])
+  picker.zoomBy(4)
+  assert.equal(notches.length,2)
+  picker.update(model,first.start)
+  alt('ArrowRight')
+  picker.update(model,split)
+  alt('ArrowLeft')
+  picker.update(model,join.start)
+  alt('ArrowRight')
+  assert.deepEqual(keys,[['auto',second.start],['auto',second.start]])
+  position.onblur()
+  picker.update(model,20)
+  const [x1,x2]=notches,[line]=splits
+  quick(x1+2,26)
+  quick(x2-2,26)
+  quick(line+2,43)
+  quick(splits[1]+2,30)
+  assert.deepEqual(cuts.splice(0),[
+    ['auto',first.start],['auto',second.start],['boundary',split],['boundary',join.start]
+  ])
+  assert.deepEqual(jumps,[])
+  touch('down',line,36);advance(240);touch('move',line+10,36);touch('up',line+10,36)
+  assert.equal(jumps.length,2)
+  touch('down',x2,25);touch('cancel',x2,25)
+  touch('down',x1,25);touch('move',x1,48);touch('up',x1,25)
+  touch('down',x1,25);touch('move',x1+40,25);touch('up',x1+40,25)
+  picker.fit()
+  const x=notches[0]
+  picker.update(model,20,first.start,join.start)
+  quick(x,12);quick(splits[1],12)
+  assert.deepEqual(cleared,['a','b'])
+  picker.update(model,20)
+  touch('down',x,25);touch('down',220,25,2);touch('move',280,25,2)
+  touch('up',280,25,2);touch('up',x,25)
+  assert.equal(notches.length,1)
+  quick(notches[0],83) // Pan rail
+  picker.fit()
+  touch('down',x,25)
+  picker.update(timeline([{segments:[[0,40]]}]),20)
+  touch('up',x,25)
+  quick(x,25)
+  assert.deepEqual(cuts,[])
+  assert.equal(timers.size,0)
+  picker.destroy()
+}
 Object.assign(globalThis,real)
 delete globalThis.requestAnimationFrame
 delete globalThis.cancelAnimationFrame

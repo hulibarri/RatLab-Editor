@@ -44,7 +44,7 @@ export function windowAt(duration,scale,anchor,fraction){
   return {zoom,max,span,left:clamp(anchor-span*fraction,0,duration-span)}
 }
 
-export function waveform(root,{seek,mark,unmark,onZoom=()=>{}}){
+export function waveform(root,{seek,mark,unmark,onCut,onZoom=()=>{}}){
   const box=document.createElement('div')
   box.style.cssText='width:100%;height:76px;position:relative;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden;border-radius:11px;background:#0b0a08'
   box.style.webkitTouchCallout='none'
@@ -54,7 +54,7 @@ export function waveform(root,{seek,mark,unmark,onZoom=()=>{}}){
   c.style.cssText='display:block;width:100%;height:100%;touch-action:none;cursor:crosshair'
   box.append(c)
   root.append(box)
-  let project,d=0,w=0,h=H,ratio=1,peaks,bars,notches,values={},handles=[],drag=null,focus=null
+  let project,d=0,w=0,h=H,ratio=1,peaks,bars,notches=[],lines=[],values={},handles=[],drag=null,focus=null
   let view=windowAt(0,1,0,0),playing=false
   let holdTimer=null,edgeFrame=null
   const fingers=new Map()
@@ -87,12 +87,24 @@ export function waveform(root,{seek,mark,unmark,onZoom=()=>{}}){
     const el=document.createElement('input')
     el.type='range';el.step='0.01';el.min='0';el.hidden=true
     el.setAttribute('aria-label',label)
+    if(key==='seek'&&onCut){
+      el.setAttribute('aria-keyshortcuts','Alt+ArrowLeft Alt+ArrowRight')
+      el.setAttribute('aria-description','Alt and arrow left or right selects the previous or next visible cut.')
+    }
     el.style.cssText='position:absolute;left:0;top:0;width:100%;height:76px;margin:0;opacity:0;pointer-events:none'
     el.oninput=()=>send(key,Number(el.value))
     el.onfocus=()=>{focus=key;paint()}
     el.onblur=()=>{focus=null;paint()}
     el.onkeydown=e=>{
       const v=values[key],step=e.shiftKey?1:.01
+      if(key==='seek'&&onCut&&e.altKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){
+        e.preventDefault();e.stopPropagation()
+        const dir=e.key==='ArrowLeft'?-1:1
+        const next=[...notches,...lines].filter(p=>(p.time-v)*dir>1e-7)
+          .sort((a,b)=>(a.time-b.time)*dir)[0]
+        if(next)onCut(next,true)
+        return
+      }
       const move={Home:0,End:d,ArrowLeft:v-step,ArrowRight:v+step,ArrowUp:v+step,ArrowDown:v-step,PageUp:v+1,PageDown:v-1}
       if(!Object.hasOwn(move,e.key))return
       e.preventDefault();e.stopPropagation()
@@ -161,9 +173,23 @@ export function waveform(root,{seek,mark,unmark,onZoom=()=>{}}){
       while(boundaries[j]<start)j++
       if(start-boundaries[j-1]<gap||boundaries[j]-start<gap)continue
       const pos=x(start)
-      if(!points.length||pos-points.at(-1)>=6)points.push(pos)
+      if(!points.length||pos-points.at(-1).pos>=6)points.push({pos,time:start,kind:'auto'})
     }
     return points
+  }
+  // Hit test exactly the marks that were drawn. Keep the original time
+  // because even a single pixel can cover several frames at Fit.
+  function cutAt(px,py,touch){
+    if(!onCut||py<10||py>65)return
+    let nearest,dist=touch?16:8
+    for(const group of [lines,notches]){
+      if(group===notches&&py>40)continue
+      for(const point of group){
+        const delta=Math.abs(point.pos-px)
+        if(delta<=dist){nearest=point;dist=delta}
+      }
+    }
+    return nearest
   }
   function paint(){
     if(!w)return
@@ -179,6 +205,8 @@ export function waveform(root,{seek,mark,unmark,onZoom=()=>{}}){
     ruler()
     if(!bars){
       notches=autoNotches()
+      lines=project.boundaries.filter(t=>t>view.left&&t<view.left+view.span)
+        .map(time=>({pos:x(time),time,kind:'boundary'}))
       const n=Math.max(1,Math.min(Math.floor(length()/2.65),Math.ceil(100*view.span)))
       bars=new Float32Array(n)
       for(let i=0;i<n;i++){
@@ -200,16 +228,15 @@ export function waveform(root,{seek,mark,unmark,onZoom=()=>{}}){
       const a=Math.max(inset,x(it.start)),b=Math.min(w-inset,x(it.end))
       pill(a,y,Math.max(2,b-a),2.5,1,color)
     }
-    const magnified=view.zoom>1
-    ctx.fillStyle=magnified?'#f5e4bdcb':'#f5e4bd90'
-    for(const pos of notches){
+    // A dark rim keeps the triangles readable over tall cream bars.
+    ctx.lineJoin='round';ctx.lineWidth=3;ctx.strokeStyle='#0b0a08'
+    ctx.fillStyle=cream
+    for(const {pos} of notches){
       ctx.beginPath()
-      ctx.moveTo(pos-2,23);ctx.lineTo(pos+2,23);ctx.lineTo(pos,magnified?30:27)
-      ctx.fill()
+      ctx.moveTo(pos,30);ctx.lineTo(pos-3.5,21);ctx.lineTo(pos+3.5,21)
+      ctx.closePath();ctx.stroke();ctx.fill()
     }
-    for(const t of project.boundaries){
-      if(t<=view.left||t>=view.left+view.span)continue
-      const pos=x(t)
+    for(const {pos} of lines){
       ctx.fillStyle='#100e0a';ctx.fillRect(pos-2,22,4,39)
       ctx.fillStyle='#ffe0a0';ctx.fillRect(pos-.65,22,1.3,39)
       ctx.fillRect(pos-2.5,21,5,2)
@@ -351,6 +378,7 @@ export function waveform(root,{seek,mark,unmark,onZoom=()=>{}}){
       const {pos,size}=rail()
       drag.offset=px>=pos&&px<=pos+size?px-pos:size/2
     }else if(!drag.label&&!onTip(px,py)){
+      drag.cut=cutAt(px,py,e.pointerType!=='mouse')
       holdTimer=setTimeout(()=>{
         holdTimer=null
         if(!drag||drag.moved||fingers.size!==1)return
@@ -377,7 +405,7 @@ export function waveform(root,{seek,mark,unmark,onZoom=()=>{}}){
     if(!w||!d)return
     const [px,py]=point(e)
     if(!fingers.has(e.pointerId)){
-      c.style.cursor=hit(px,py)?'ew-resize':view.zoom>1?'grab':'crosshair'
+      c.style.cursor=hit(px,py)?'ew-resize':cutAt(px,py,false)?'pointer':view.zoom>1?'grab':'crosshair'
       return
     }
     fingers.set(e.pointerId,[px,py])
@@ -392,6 +420,7 @@ export function waveform(root,{seek,mark,unmark,onZoom=()=>{}}){
     if(Math.hypot(px-drag.px,py-drag.py)>=drag.slop){
       stopHold()
       drag.label=false
+      drag.cut=null
     }
     if(!drag.moved&&Math.abs(px-drag.px)<drag.slop)return
     const first=!drag.moved
@@ -408,10 +437,11 @@ export function waveform(root,{seek,mark,unmark,onZoom=()=>{}}){
     if(!fingers.delete(e.pointerId)||fingers.size)return
     stopHold()
     if(drag&&!drag.moved&&e.type==='pointerup'){
-      if(drag.key==='seek'||drag.key==='pan')send('seek',timeAt(drag.px))
+      const [px,py]=point(e)
+      if(drag.cut&&Math.hypot(px-drag.px,py-drag.py)<drag.slop)onCut(drag.cut)
+      else if(drag.key==='seek'||drag.key==='pan')send('seek',timeAt(drag.px))
       if(drag.key==='rail')moveRail(drag.px)
       if(drag.label){
-        const [px,py]=point(e)
         const handle=handles.find(h=>h.k===drag.key)
         if(Math.hypot(px-drag.px,py-drag.py)<drag.slop&&onLabel(handle,px,py))unmark?.(drag.key)
       }

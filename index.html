@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="RatLab Editor">
-<link rel="manifest" href="manifest.webmanifest?v=1.6.7">
+<link rel="manifest" href="manifest.webmanifest?v=1.6.8">
 <link rel="icon" href="favicon-32.png?v=1.6.6" sizes="32x32" type="image/png">
 <link rel="icon" href="favicon-64.png?v=1.6.6" sizes="64x64" type="image/png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=1.6.6">
@@ -155,14 +155,14 @@
   [hidden] { display: none !important; }
 </style>
 <link rel="stylesheet" href="editor.css?v=1.6.6">
-<link rel="stylesheet" href="studio.css?v=1.6.5">
+<link rel="stylesheet" href="studio.css?v=1.6.8">
 </head>
 <body>
 <div class="wrap">
   <header>
     <div class="brand">
       <img class="editorMark" src="icon-192.png?v=1.6.6" width="52" height="52" alt="">
-      <h1><b>RatLab</b> Editor</h1><span class="build">1.6.7</span>
+      <h1><b>RatLab</b> Editor</h1><span class="build">1.6.8</span>
     </div>
     <div class="headActions">
       <button class="icon-btn" id="undoProject" aria-label="Undo" title="Undo" disabled><svg viewBox="0 0 24 24"><path d="M8 4 3 9l5 5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
@@ -307,11 +307,19 @@
     </div>
     <div id="wave"></div>
   </div>
-  <div class="marks" id="rangeControls">
+  <div id="rangeControls">
+   <div class="marks" id="markControls">
     <button id="markA" aria-pressed="false"><b>A</b><span>Start</span></button>
     <button id="markB" aria-pressed="false"><b>B</b><span>End</span></button>
     <button id="clearMarks">Clear</button>
     <button id="splitHere"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 12 12M8 16 20 4"/></svg>Split</button>
+   </div>
+   <div class="marks" id="cutActions" role="group" aria-labelledby="cutKind cutTime" hidden>
+    <button id="cutA">Set A</button>
+    <button id="cutB">Set B</button>
+    <div class="cutInfo" role="status"><span id="cutKind"></span><strong id="cutTime"></strong></div>
+    <button id="closeCut" aria-label="Dismiss cut options"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+   </div>
   </div>
   <div id="baseTools">
     <div class="sections" id="sections" hidden></div>
@@ -440,13 +448,17 @@ import {autoSegments,captions} from './editor.mjs?v=1.6.7';
 import {detectFaces} from './face.mjs?v=1.4';
 import {applyCuts} from './cuts.mjs?v=1.5';
 import {verifyCaptions} from './verify.mjs?v=1.3';
-import {studio} from './studio.mjs?v=1.6.5';
+import {studio} from './studio.mjs?v=1.6.8';
 import {audioCodec,renderPreview} from './preview.mjs?v=1.6.4';
 import {projectHistory} from './history.mjs?v=1.6.2';
 import {makeMP4,exportControls,exportKey} from './export.mjs?v=1.6.7';
 import {project} from './manual.mjs?v=1.5';
-const VERSION = '1.6.7';
+const VERSION = '1.6.8';
 const NEWS = {
+  '1.6.8': [
+    'Tap a triangle or a white line on the waveform, then choose Set A or Set B. The point lands exactly on the cut.',
+    'Triangles mark automatic cuts. White lines mark joins, splits and manual cuts. Pinch to separate nearby marks.',
+  ],
   '1.6.7': [
     'Fixed and slow zooms use the same framing as the preview. The editor checks sample frames in the saved MP4.',
     'Look for the zoom count before tapping Make clip. Older exports are labeled when you change the edit.',
